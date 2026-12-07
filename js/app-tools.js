@@ -151,14 +151,14 @@
   });
 
   /* ======================= calculators ======================= */
-  const CALCS = [{ id: 'gst', label: 'GST' }, { id: 'tcs', label: 'TCS' }, { id: 'tds', label: 'TDS 194-O' }, { id: 'int', label: 'Interest' }, { id: 'fee', label: 'Late fee' }];
+  const CALCS = [{ id: 'gst', label: 'GST' }, { id: 'tcs', label: 'TCS' }, { id: 'tds', label: 'Income-tax TDS' }, { id: 'int', label: 'Interest' }, { id: 'fee', label: 'Late fee' }];
   const rateOpts = (cur) => [0, 0.25, 3, 5, 12, 18, 28, 40].map((r) => '<option value="' + r + '"' + (r === cur ? ' selected' : '') + '>' + r + '%</option>').join('');
   function calcForm(id) {
     const f = (k, l, v, extra) => '<label class="field"><span>' + l + '</span><input inputmode="decimal" data-c="' + k + '" value="' + v + '"' + (extra || '') + '></label>';
     const supply = '<label class="field"><span>Supply</span><select data-c="inter"><option value="0">Within your state (CGST + SGST)</option><option value="1">To another state (IGST)</option></select></label>';
     if (id === 'gst') return f('amount', 'Amount (₹)', '1000') + '<label class="field"><span>GST rate</span><select data-c="rate">' + rateOpts(18) + '</select></label><label class="field"><span>The amount</span><select data-c="mode"><option value="excl">excludes GST</option><option value="incl">includes GST</option></select></label>' + supply;
     if (id === 'tcs') return f('net', 'Net taxable sales through the operator (₹)', '100000') + supply + '<p class="small muted">TCS is 0.5% of net taxable value (0.25% CGST + 0.25% SGST, or 0.5% IGST) since 10 July 2024; it was 1% before.</p>';
-    if (id === 'tds') return f('gross', 'Gross amount of sales through the operator (₹)', '100000') + '<label class="field"><span>PAN or Aadhaar given to the operator</span><select data-c="pan"><option value="1">Yes (0.1%)</option><option value="0">No (5%)</option></select></label><p class="small muted">Income-tax TDS under section 194-O, at 0.1% from 1 October 2024. It is claimed in your income-tax return, not in GST.</p>';
+    if (id === 'tds') return f('gross', 'Gross amount of sales through the operator (₹)', '100000') + '<label class="field"><span>PAN or Aadhaar given to the operator</span><select data-c="pan"><option value="1">Yes (0.1%)</option><option value="0">No (5%)</option></select></label><p class="small muted">Income-tax TDS that the marketplace deducts: 0.1% from 1 October 2024 under section 194-O, which is section 393(1) of the Income-tax Act, 2025 from 1 April 2026. It is claimed in your income-tax return, not in GST.</p>';
     if (id === 'int') return f('tax', 'Tax paid late in cash (₹)', '25000') + f('days', 'Days late', '10') + '<label class="field"><span>Rate</span><select data-c="rate"><option value="18">18% a year (late payment)</option><option value="24">24% a year (excess ITC claimed and used)</option></select></label>';
     return f('days', 'Days late', '10') + '<label class="field"><span>Return</span><select data-c="nil"><option value="0">With tax or supplies</option><option value="1">Nil return</option></select></label><label class="field"><span>Turnover last year</span><select data-c="slab"><option value="a">Up to ₹1.5 crore</option><option value="b">₹1.5 crore to ₹5 crore</option><option value="c">Above ₹5 crore</option></select></label><p class="small muted">GSTR-1 and GSTR-3B each attract ₹50 a day (₹20 for nil returns), half CGST and half SGST, up to the cap for your turnover.</p>';
   }
@@ -174,7 +174,7 @@
       const r = C.tcs(v('net'), v('inter') === '1');
       return kv(r.igst ? [['IGST', money(r.igst)]] : [['CGST', money(r.cgst)], ['SGST/UTGST', money(r.sgst)]], ['TCS the operator collects', money(r.tcs)]);
     }
-    if (id === 'tds') return kv([['Rate', v('pan') === '0' ? '5%' : '0.1%']], ['TDS under 194-O', money(C.tds194o(v('gross'), v('pan') !== '0'))]);
+    if (id === 'tds') return kv([['Rate', v('pan') === '0' ? '5%' : '0.1%']], ['Income-tax TDS', money(C.tds194o(v('gross'), v('pan') !== '0'))]);
     if (id === 'int') { const r = C.interest(v('tax'), v('days'), v('rate')); return kv([['Rate', v('rate') + '% a year'], ['Days', int(num(v('days')))]], ['Interest', money(r)]); }
     const fee = G.reco.lateFee(Math.round(num(v('days'))), v('nil') === '1', v('slab'));
     return kv([['CGST late fee', money(fee / 2)], ['SGST late fee', money(fee / 2)]], ['Late fee per return', money(fee)]);
@@ -200,15 +200,17 @@
   UI.view('due-dates', {
     title: 'Due dates',
     render() {
-      const p = UI.profile() || { gstin: '27', freq: 'M' };
+      // without a business the state is unknown, so extensions for particular states are left out
+      const p = UI.profile() || { gstin: '', freq: 'M' };
       const today = G.todayLocal();
       const list = G.tools.dueList(today, p, 4);
       let h = vhead('Due dates', 'The next returns and payments for ' + (UI.profile() ? esc(p.name || p.gstin) + ', filing ' + (p.freq === 'Q' ? 'quarterly (QRMP)' : 'monthly') : 'a monthly filer') + '. The government sometimes extends dates by notification; check the portal near the deadline.');
       h += UI.bizbar();
       h += tbl([
-        { h: 'Date', f: (x) => '<b>' + fmtDate(x.d) + '</b>' }, { h: 'Return', f: (x) => esc(x.form) }, { h: 'For', f: (x) => esc(x.what) },
+        { h: 'Date', f: (x) => '<b>' + fmtDate(x.d) + '</b>' }, { h: 'Return', f: (x) => esc(x.form) }, { h: 'For', f: (x) => esc(x.what) + (x.ext ? ' ' + chip('matched', 'Extended') + (x.ext !== 'Extended' ? '<br><span class="small muted">' + esc(x.ext) + '</span>' : '') : '') },
         { h: '', f: (x) => { const d = G.daysBetween(today, x.d); return d < 0 ? chip('info', 'Passed') : d === 0 ? chip('bad', 'Today') : d <= 5 ? chip('warn', 'In ' + d + ' day' + (d === 1 ? '' : 's')) : '<span class="muted small">In ' + d + ' days</span>'; } }
       ], list, { stack: true });
+      if (!UI.profile() && ((G.cfg && G.cfg.dueDates) || []).some((d) => d.states.length)) h += '<p class="small muted" style="margin-top:10px">Some extensions apply to particular states only. Add your GSTIN to see them here.</p>';
       h += '<div class="panel soft" style="margin-top:22px"><h3>If you miss a date</h3><ul class="steps" style="margin-top:8px"><li>Late fee: ₹50 a day for each of GSTR-1 and GSTR-3B (₹20 for nil returns), capped by turnover.</li><li>Interest: 18% a year on tax paid late in cash, from the day after the due date.</li><li>GSTR-1 cannot be filed while the previous period’s GSTR-3B is pending, so one late return holds up the next.</li><li>Returns can no longer be filed once three years have passed from their due date.</li></ul><p class="small" style="margin-top:10px"><a href="#calculators">Work out late fee and interest</a></p></div>';
       return h;
     }

@@ -219,6 +219,7 @@
     if (!/^(0[1-9]|1[0-2])\d{4}$/.test(str(j.fp))) add('error', 'header', 'fp', 'Return period "fp" must be MMYYYY');
     const home = str(j.gstin).slice(0, 2);
     const fpM = +str(j.fp).slice(0, 2), fpY = +str(j.fp).slice(2);
+    const fpN = fpM && fpY ? fpY * 100 + fpM : 0;
     const end = fpM && fpY ? { y: fpY, m: fpM, d: lastDay(fpM, fpY) } : null;
     const limit = fpM && fpY ? G.b2clLimit(fpM, fpY) : 100000;
     const checkDate = (section, ref, v) => {
@@ -297,6 +298,8 @@
       if (!/^\d{4,8}$/.test(str(h.hsn_sc))) add('error', 'hsn', ref, 'HSN must be 4 to 8 digits');
       if (!uqcs.has(str(h.uqc))) add('error', 'hsn', ref, 'Unknown UQC ' + h.uqc);
       if (h.rt != null && !RATES.includes(num(h.rt))) add('error', 'hsn', ref, 'Rate ' + h.rt + '% is not a GST rate');
+      // 22 September 2025: 12% and 28% removed for most goods (tobacco and pan masala stay at 28%)
+      if (fpN >= 202510 && (num(h.rt) === 12 || num(h.rt) === 28) && !/^(24|210690)/.test(str(h.hsn_sc))) add('warn', 'hsn', ref, 'Rate ' + h.rt + '% after September 2025, when most goods moved to 5%, 18% or 40%. Check the rate');
       hsnTx += num(h.txval);
     }
     if (j.hsn && fpM && fpY && fpY * 100 + fpM >= 202505 && j.hsn.data) add('warn', 'hsn', 'layout', 'From May 2025 the HSN summary must be split into hsn_b2b and hsn_b2c');
@@ -318,6 +321,11 @@
       if (!ei.valid) add('error', 'supeco', e.etin, 'Operator GSTIN invalid: ' + ei.reason);
       else if (str(e.etin)[13] !== 'C') add('warn', 'supeco', e.etin, 'Operator GSTIN is not a TCS registration (14th character is not C)');
     }
+    // From the May 2025 return period: Table 13 must be filled, and B2B invoices need the B2B HSN tab (GSTN advisory, 1 May 2025)
+    const docRows = ((j.doc_issue && j.doc_issue.doc_det) || []).reduce((a, d) => a + (d.docs || []).length, 0);
+    const anySupply = [j.b2b, j.b2cl, j.b2cs, j.cdnr, j.cdnur, j.exp, j.nil && j.nil.inv].some((x) => Array.isArray(x) && x.length);
+    if (fpN >= 202505 && anySupply && !docRows) add('error', 'doc_issue', 'Table 13', 'Table 13 (documents issued) is mandatory from May 2025 and is empty. Add your invoice series');
+    if (fpN >= 202505 && (j.b2b || []).length && j.hsn && !j.hsn.data && !(j.hsn.hsn_b2b || []).length) add('error', 'hsn', 'B2B tab', 'B2B invoices are reported, so the B2B tab of the HSN summary cannot be empty');
     const stats = { b2b: (j.b2b || []).reduce((a, c) => a + (c.inv || []).length, 0), b2cl: (j.b2cl || []).reduce((a, c) => a + (c.inv || []).length, 0), b2cs: (j.b2cs || []).length, cdnr: (j.cdnr || []).reduce((a, c) => a + (c.nt || []).length, 0), cdnur: (j.cdnur || []).length, hsn: hsnRows.length, taxable: secTx };
     return { issues, stats, errors: issues.filter((i) => i.level === 'error').length, warnings: issues.filter((i) => i.level === 'warn').length };
   }
@@ -352,18 +360,24 @@
       while (m < 1) { m += 12; y--; }
       while (m > 12) { m -= 12; y++; }
       const per = MONTHS[(m + 10) % 12] + ' ' + (m === 1 ? y - 1 : y);
+      const pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y;
       const qEnd = [4, 7, 10, 1].includes(m);
+      // extensions notified by the government, entered in the admin panel
+      const push = (d, form, what, oy, om) => {
+        const o = G.site && G.site.dueOverride ? G.site.dueOverride(form, oy || py, om || pm, p && p.gstin) : null;
+        out.push(o ? { d: { y: o.y, m: o.m, d: o.d }, form, what, ext: o.note || 'Extended' } : { d, form, what });
+      };
       if (!q) {
-        out.push({ d: { y, m, d: 11 }, form: 'GSTR-1', what: 'Outward supplies for ' + per });
-        out.push({ d: { y, m, d: 20 }, form: 'GSTR-3B', what: 'Summary return and tax payment for ' + per });
+        push({ y, m, d: 11 }, 'GSTR-1', 'Outward supplies for ' + per);
+        push({ y, m, d: 20 }, 'GSTR-3B', 'Summary return and tax payment for ' + per);
       } else if (qEnd) {
-        out.push({ d: { y, m, d: 13 }, form: 'GSTR-1 (QRMP)', what: 'Quarterly outward supplies for the quarter ending ' + per });
-        out.push({ d: { y, m, d: catX ? 22 : 24 }, form: 'GSTR-3B (QRMP)', what: 'Quarterly return for the quarter ending ' + per });
+        push({ y, m, d: 13 }, 'GSTR-1 (QRMP)', 'Quarterly outward supplies for the quarter ending ' + per);
+        push({ y, m, d: catX ? 22 : 24 }, 'GSTR-3B (QRMP)', 'Quarterly return for the quarter ending ' + per);
       } else {
-        out.push({ d: { y, m, d: 13 }, form: 'IFF (optional)', what: 'B2B invoices for ' + per });
-        out.push({ d: { y, m, d: 25 }, form: 'PMT-06', what: 'Monthly tax payment for ' + per });
+        push({ y, m, d: 13 }, 'IFF (optional)', 'B2B invoices for ' + per);
+        push({ y, m, d: 25 }, 'PMT-06', 'Monthly tax payment for ' + per);
       }
-      if (m === 12) out.push({ d: { y, m, d: 31 }, form: 'GSTR-9 / 9C', what: 'Annual return for FY ' + (y - 1) + '-' + String(y % 100).padStart(2, '0') });
+      if (m === 12) push({ y, m, d: 31 }, 'GSTR-9 / 9C', 'Annual return for FY ' + (y - 1) + '-' + String(y % 100).padStart(2, '0') + ' (optional up to ₹2 crore turnover)', y, 3);
     }
     return out.filter((x) => dateKey(x.d) >= dateKey(G.addDays(from, -10))).sort((a, b) => dateKey(a.d) - dateKey(b.d)).slice(0, 12);
   }

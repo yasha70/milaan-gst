@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "updated": "",
+  "announcement": { "on": false, "text": "", "link": "", "linkText": "", "tone": "info", "from": "", "to": "" },
+  "dueDates": [],
+  "plans": null,
+  "markets": {},
+  "extraMarkets": [],
+  "faq": null,
+  "contact": { "whatsapp": "", "link": "", "linkText": "" }
+}

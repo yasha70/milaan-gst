@@ -220,6 +220,9 @@
       if (!s.include || !s.table) continue;
       for (const l of G.ingest.toLines(s, {})) lines.push(l);
     }
+    // invoice numbers from separate invoice reports (Meesho tax invoice details and the like)
+    const idx = G.ingest.invoiceIndex(S.sources);
+    S.invMatch = idx.size ? G.ingest.applyInvoices(lines, idx) : null;
     S.lines = lines;
     S.res = lines.length ? G.gstr1.build(lines, p, S.opt) : null;
     S.dirty = false;
@@ -459,6 +462,7 @@
     }
     document.body.dataset.mode = 'site';
     current = '';
+    delete document.body.dataset.view;
     document.title = G.BRAND + ' GST reconciliation';
     const t = h && document.getElementById(h);
     if (t) requestAnimationFrame(() => t.scrollIntoView());
@@ -469,6 +473,7 @@
     const el = $('#view');
     const changed = current !== name;
     current = name;
+    document.body.dataset.view = name;
     const y = window.scrollY;
     try {
       el.innerHTML = v.render();

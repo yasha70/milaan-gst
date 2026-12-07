@@ -20,6 +20,18 @@ own browser and nothing is uploaded anywhere.
 - A white sidebar with every tool (a drawer on phones) and a Plans page. The interface is always
   light, whatever the device's dark-mode setting.
 
+**Upload, marketplace by marketplace**
+- A card for every marketplace and channel, with its logo (built in for Amazon, Flipkart, Shopify
+  and WooCommerce; the others show a coloured letter badge until the site owner adds a logo).
+- Each card opens a panel with the reports that marketplace needs, the seller-panel menu path to
+  each one, whether it is required, and a drop zone for each report.
+- A file added under a report keeps that marketplace and that report's kind, so a Myntra RT file
+  is read as returns. A known report added in the wrong panel (an Amazon MTR in the Flipkart
+  panel) is recognised and listed under its own marketplace.
+- Meesho's tax invoice details (sub-order number to invoice number) fill in the invoice numbers,
+  so those sales count in Table 13 (documents issued); credit-note numbers are kept apart.
+- The sample seller includes Amazon, Flipkart and Meesho reports, Meesho's invoice list among them.
+
 **Returns**
 - Reads Amazon (MTR B2C and B2B CSVs), Flipkart (Sales Report XLSX, Shopsy included) and Meesho
   (GST report ZIP with tcs_sales and tcs_sales_return) automatically. The other 13 marketplaces
@@ -124,17 +136,75 @@ URLs at the top of `css/styles.css` and the preload link in `index.html`.
 
 ## Make it yours
 
+Most day-to-day changes need no code: use the admin panel (next section).
+
 | What | Where |
 | --- | --- |
+| Notice bar, plans and prices, FAQ, contact link, due-date extensions | the admin panel (`admin.html`), saved in `config/site.json` |
+| Which marketplaces show, their order, labels, notes and logos | the admin panel |
+| Built-in plans and FAQ (used until the admin panel replaces them) | `#pricing` and `#faq` sections of `index.html` |
+| Reports each marketplace needs and where to find them | `MARKETS` in `js/markets.js` |
 | Brand name | `G.BRAND` in `js/core.js`, plus the text, `<title>` and logo SVGs in `index.html` (site header and sidebar) |
-| Prices and plan wording | `#pricing` section of `index.html` and the Plans view in `js/app-dash.js` |
 | Sidebar links and icons | `<aside class="side">` in `index.html` |
 | Colours and type | variables at the top of `css/styles.css` (the blue for buttons and the active menu item is `--brand`) |
-| Marketplace list on the home page | `#platforms` section of `index.html` |
 
 The "Seller Plus" and "CA and agencies" plans are shown as *coming soon*: accounts, sync across
 devices, reminders, staff logins and payments need a backend, which this static site does not have.
 The site shows no contact address; add one in the footer of `index.html` if you want one.
+
+## Admin panel
+
+Open `admin.html` on the site, for example `https://<your-user>.github.io/<repository>/admin.html`.
+
+| Section | What it changes |
+| --- | --- |
+| Notice bar | a line at the top of the website (information, warning or good news), with an optional link and start and end dates |
+| Marketplaces | show or hide each marketplace, its order, a short label such as New, a note in its upload panel, and its logo; add a marketplace that is not built in |
+| Plans and pricing | up to four plans: name, price, features, button and link, or marked coming soon |
+| FAQ | the questions and answers on the home page |
+| Contact | a WhatsApp number and one link in the footer |
+| Due-date extensions | extended due dates notified by the government, for all states or listed states; the app's due-date list and dashboard show them, marked Extended |
+
+Changes are kept as a draft in that browser until published. **Preview on the website** opens the
+site with the draft applied, for you only. Problems that would stop a publish, such as a plan
+without a name or an extension without a date, are listed at the top of each section.
+
+**Publishing.** The settings live in `config/site.json` in this repository, and uploaded logos in
+`assets/logos/`. To publish from the panel you need a GitHub token:
+
+1. On GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+   Generate new token. Set it to expire in 30 days or less.
+2. Repository access: Only select repositories → this repository.
+3. Permissions: Contents: Read and write. Also Pages: Read-only if you want the panel to say when
+   the website has updated.
+4. In the panel, open Publish and backup, paste the token, Connect, then Publish to the website.
+
+The token stays in the open tab's memory only. It is never saved in the browser, it is sent only
+to `api.github.com`, and closing the tab forgets it. GitHub Pages takes a minute or two to update
+after a publish. If someone else published in the meantime, the panel merges their changes with
+yours and asks you to check before publishing again.
+
+Without a token: **Download the settings file** and upload it to `config/site.json` on GitHub
+(Add file → Upload files), along with any logo files into `assets/logos/`.
+
+Anyone can open `admin.html`, but nothing changes on the site without a token that can write to
+this repository. The page is kept out of search engines, cannot be shown inside another site, and
+may connect only to this site and `api.github.com`. Sign-in for sellers, or separate admin logins,
+would need a server, which this static site does not have.
+
+## Marketplace logos
+
+Amazon, Flipkart, Shopify and WooCommerce logos are drawn inline in `js/markets.js` from CC0
+icon sets: Amazon from CoreUI Brands, Flipkart from Simple Icons, and Shopify and WooCommerce from
+SVG Logos by Gil Barbara. The other marketplaces show a coloured letter badge. To add a logo, use
+Marketplaces → Add logo in the admin panel (PNG, JPG or WebP, square, up to 200 KB), or put the
+file in `assets/logos/` and point to it in `config/site.json`, for example
+`"markets": { "meesho": { "logo": "assets/logos/meesho.png" } }`. An added logo replaces a
+built-in one.
+
+Marketplace names and logos are the trademarks of their owners. They are shown only to say which
+reports Milaan reads; the site says so under the marketplace list. Use a logo only as the
+marketplace's own brand guidelines allow.
 
 ## Privacy model
 
@@ -146,6 +216,8 @@ The site shows no contact address; add one in the footer of `index.html` if you 
 - Clearing the browser's site data removes everything; the Businesses page offers a backup file.
 - On Vercel, the Content-Security-Policy in `vercel.json` stops the page from loading scripts or
   sending data anywhere except this site and the CDN above.
+- The website reads `config/site.json` from its own address. Only the admin panel talks to
+  `api.github.com`, and only after the owner connects with a token.
 
 ## GST rules built in (review when CBIC changes them)
 
@@ -165,11 +237,18 @@ The site shows no contact address; add one in the footer of `index.html` if you 
 
 ```
 index.html            landing site and app shell (sidebar, top bar)
-vercel.json           security headers for Vercel
+admin.html            admin panel for the site owner
+config/site.json      settings published from the admin panel
+assets/logos/         marketplace logos uploaded from the admin panel
+vercel.json           security headers for Vercel (a stricter policy for admin.html)
 .nojekyll             tells GitHub Pages to serve the files as they are
 css/styles.css        all styles (one light theme)
+css/admin.css         admin panel styles
 js/core.js            helpers, GSTIN checks, states, storage
 js/ingest.js          report reading, platform detection, column matching
+js/markets.js         marketplace cards, logos, reports each marketplace needs
+js/site.js            applies config/site.json to the website and app
+js/admin.js           admin panel
 js/gstr1.js           GSTR-1 build, JSON and Excel output
 js/reco.js            GSTR-3B, TCS, ITC, payments, P&L, picklist
 js/tools.js           JSON ⇄ Excel, validator, error report, calculators, due dates

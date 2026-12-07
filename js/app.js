@@ -8,9 +8,13 @@
   const sel = (b) => (b ? ' selected' : '');
 
   /* ======================= upload ======================= */
+  const sheetOf = (s) => (s.sheet && s.sheet !== 'CSV' ? ' <span class="muted">· ' + esc(s.sheet) + '</span>' : '');
   function srcRow(s) {
     if (!s.table) {
       return '<div class="file off"><div><div class="nm">' + esc(s.fileName) + '</div><div class="meta">' + esc(s.error || 'Could not read this file') + '</div></div><div></div><div class="acts"><button class="link bad" data-rm="' + s.id + '">Remove</button></div></div>';
+    }
+    if (s.otherKind === 'invoices') {
+      return '<div class="file"><div><div class="nm">' + esc(s.fileName) + sheetOf(s) + '</div><div class="meta">' + int(s.rows) + ' rows · ' + esc(nm(s.platform)) + ' ' + chip('matched', 'Invoice numbers') + '</div><div class="meta">' + esc(s.note || '') + '</div></div><div></div><div class="acts"><button class="link bad" data-rm="' + s.id + '">Remove</button></div></div>';
     }
     const plats = G.ingest.PLATFORMS.map((x) => '<option value="' + x.id + '"' + sel(x.id === s.platform) + '>' + esc(x.name) + '</option>').join('');
     const status = s.otherKind ? chip('warn', 'Not a sales report') : s.need && s.need.length ? chip('bad', 'Columns missing') : s.adapter !== 'generic' ? chip('matched', 'Recognised') : chip('info', 'Columns matched');
@@ -47,14 +51,6 @@
     if (S.sources.length) UI.rebuild();
     refresh();
   }
-  const GUIDE = [
-    ['Amazon', 'Seller Central → Reports → Tax Document Library → Merchant Tax Report (MTR). Download both MTR B2C and MTR B2B for the month.'],
-    ['Flipkart', 'Seller Hub → Reports → Report Centre → Tax reports → Sales Report for the month (Shopsy orders are included).'],
-    ['Meesho', 'Supplier Panel → Payments → Download GST report for the month. Upload the ZIP as it is; tcs_sales and tcs_sales_return are read together.'],
-    ['Myntra, JioMart, Ajio and others', 'Download the GST or tax sales report for the month from the seller panel. If the columns are not recognised, match them once with Columns.'],
-    ['Shopify, WooCommerce, own website', 'Export orders for the month (CSV). Delivery state, taxable value and GST rate or tax are needed; invoice numbers are used where present.'],
-    ['Offline or wholesale sales', 'Export the sales register from Tally, Busy or your billing software as Excel, with buyer GSTIN for B2B invoices.']
-  ];
   // column matches the user made are remembered by the sheet's set of headers
   function sigOf(t) { let h = 5381; const k = t.keys.join('|'); for (let i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0; return 'm' + (h >>> 0).toString(36) + k.length; }
   function applySaved(s) {
@@ -67,13 +63,25 @@
     if (s.adapter === 'generic') s.report = 'Columns you matched before';
     delete s.multi;
   }
-  async function addFiles(files) {
+  // a file added under one marketplace's report takes that marketplace and that report's sign
+  function presetSource(s, pr, moved) {
+    if (!s.table) return;
+    s.slot = pr.slot;
+    if (pr.kind === 'invoices' && s.adapter === 'generic') { G.ingest.asInvoiceList(s); s.platform = pr.platform; return; }
+    if (s.adapter !== 'generic') { if (s.platform !== pr.platform) { s.slot = ''; moved.push(s); } else if (pr.sign && pr.sign !== 'auto') s.sign = pr.sign; return; }
+    if (s.otherKind) return;
+    s.platform = pr.platform;
+    if (pr.sign && pr.sign !== 'auto') s.sign = pr.sign;
+  }
+  async function addFiles(files, preset) {
     let raw;
     try { raw = await UI.readFiles(files); } catch (e) { toast('Could not read the files: ' + e.message, true); return; }
     let n = 0;
-    for (const f of raw) for (const s of G.ingest.analyze(f)) { applySaved(s); S.sources.push(s); n++; }
+    const moved = [];
+    for (const f of raw) for (const s of G.ingest.analyze(f)) { applySaved(s); if (preset) presetSource(s, preset, moved); S.sources.push(s); n++; }
     S.dirty = true;
-    toast(n + ' sheet' + (n === 1 ? '' : 's') + ' added');
+    if (moved.length) { const pn = nm(moved[0].platform); toast(moved[0].fileName + ' is ' + (/^[aeiou]/i.test(pn) ? 'an ' : 'a ') + pn + ' report, so it is listed under ' + pn + '.'); }
+    else toast(n + ' sheet' + (n === 1 ? '' : 's') + ' added');
     refresh();
   }
   async function build() {
@@ -129,26 +137,93 @@
     });
   }
 
+  /* marketplace cards and panels */
+  const ACCEPT = '.csv,.txt,.tsv,.xlsx,.xls,.xlsb,.ods,.zip';
+  const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function marketCard(m) {
+    const mine = S.sources.filter((s) => s.platform === m.id && s.table);
+    const ok = mine.filter((s) => s.include || s.otherKind === 'invoices');
+    const status = ok.length ? '<span class="ms ok">' + CHECK + int(ok.length) + ' file' + (ok.length === 1 ? '' : 's') + '</span>'
+      : mine.length ? '<span class="ms warn">Needs a look</span>' : '<span class="ms">Add reports</span>';
+    return '<button type="button" class="mcard' + (ok.length ? ' done' : '') + '" data-mkt="' + esc(m.id) + '" data-q="' + esc((m.name + ' ' + m.short).toLowerCase()) + '">' + G.markets.badge(m) +
+      '<span class="mt"><b>' + esc(m.name) + (m.tag ? '<em class="mtag">' + esc(m.tag) + '</em>' : '') + '</b><span>' + esc(m.short) + '</span></span>' + status + '</button>';
+  }
+  function marketGrid() {
+    const all = G.markets.list();
+    const groups = [['Marketplaces', all.filter((m) => m.eco)], ['Your own website and offline sales', all.filter((m) => !m.eco)]];
+    return '<div class="mtools"><div><h3>Choose where you sold</h3><p class="muted small">Each marketplace shows the reports to download, where to find them, and a place to add them.</p></div>' +
+      '<label class="sr" for="mSearch">Find a marketplace</label><input type="search" id="mSearch" placeholder="Find a marketplace" autocomplete="off" spellcheck="false"></div>' +
+      groups.filter(([, l]) => l.length).map(([t, l]) => '<div class="mgroup"><h4>' + esc(t) + '</h4><div class="mgrid">' + l.map(marketCard).join('') + '</div></div>').join('') +
+      '<p class="muted small mnone" hidden>No marketplace matches. Use Other (custom Excel) for any sales sheet.</p>' +
+      '<p class="tm-note">Marketplace names and logos belong to their owners and are shown only to say which reports Milaan reads.</p>';
+  }
+  function marketBody(id) {
+    const m = G.markets.info(id);
+    const p = UI.profile();
+    const per = p ? UI.periodLabel(p.m, p.y, p.freq) : 'the return period';
+    let h = '<div class="mhead">' + G.markets.badge(m, 52) + '<div class="mhead-t"><h3>' + esc(m.name) + '</h3><p>' +
+      (m.auto ? chip('matched', 'Read automatically') : chip('info', 'Columns matched for you')) + (m.eco ? '<span class="small muted">Collects TCS, so its sales also go into Table 14</span>' : '') + '</p></div>' +
+      '<button type="button" class="mx" data-close aria-label="Close">×</button></div>';
+    h += '<p class="mlead">Add these reports for <b>' + esc(per) + '</b>:</p><ol class="reps">';
+    m.reports.forEach((rep, i) => {
+      const got = G.markets.slotFiles(m, rep, S.sources);
+      h += '<li class="rep' + (got.length ? ' got' : '') + '"><div class="rep-h"><span class="rep-n">' + (got.length ? CHECK : i + 1) + '</span><div class="rep-t"><b>' + esc(rep.name) + '</b>' +
+        '<span class="rep-m"><span class="ft">' + esc(rep.file) + '</span><span class="need' + (rep.need === 'Required' ? ' req' : '') + '">' + esc(rep.need) + '</span></span></div></div>' +
+        '<div class="rep-b">' + G.markets.crumbs(rep.path) + '<p>' + esc(rep.text) + '</p>' +
+        (got.length ? '<ul class="rep-files">' + got.map((s) => '<li>' + CHECK + '<span class="fn">' + esc(s.fileName) + sheetOf(s) + '</span><span class="small muted">' + int(s.rows || 0) + ' rows</span><button type="button" class="link bad" data-mrm="' + s.id + '">Remove</button></li>').join('') + '</ul>' : '') +
+        drop('rz-' + rep.id, got.length ? 'Add another file' : 'Add ' + rep.name, 'Drop it here or choose the file', ACCEPT, true) + '</div></li>';
+    });
+    h += '</ol>';
+    const loose = S.sources.filter((s) => s.platform === id && s.table && !m.reports.some((rep) => G.markets.slotFiles(m, rep, [s]).length));
+    if (loose.length) h += '<div class="note" style="margin-top:14px"><b>Also added for ' + esc(m.name) + ':</b> ' + loose.map((s) => esc(s.fileName) + sheetOf(s)).join(', ') + '</div>';
+    if (m.notes.length) h += '<div class="mnotes"><b>Good to know</b><ul>' + m.notes.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+    h += '<p class="small muted" style="margin-top:12px">Seller panels rename menus from time to time. If a step looks different, look for the report by its name.</p>';
+    h += '<div class="row end" style="margin-top:16px"><button type="button" class="btn" data-close>Done</button></div>';
+    return h;
+  }
+  function openMarket(id) {
+    if (!G.ingest.PLAT[id]) return;
+    UI.modal('<div class="mbody">' + marketBody(id) + '</div>', (box) => bindMarket(box, id), () => refresh());
+  }
+  function bindMarket(box, id) {
+    const m = G.markets.info(id);
+    const again = () => { const t = $('.mbody', box); if (!t) return; t.innerHTML = marketBody(id); bindMarket(box, id); };
+    m.reports.forEach((rep) => bindDrop(box, 'rz-' + rep.id, async (files) => { await addFiles(files, { platform: id, slot: rep.id, sign: rep.sign, kind: rep.kind }); again(); }));
+    $$('[data-mrm]', box).forEach((b) => { b.onclick = () => { S.sources = S.sources.filter((s) => s.id !== b.dataset.mrm); S.dirty = true; if (!S.sources.length) S.res = null; again(); refresh(); }; });
+  }
+  UI.openMarket = (id) => { if (UI.current() !== 'upload') { G.store.set('openMarket', id); go('upload'); } else openMarket(id); };
+
   UI.view('upload', {
     title: 'Upload reports',
     render() {
       const srcs = S.sources;
       const inc = srcs.filter((s) => s.include && s.table);
-      let h = vhead('Upload sales reports', 'Add every marketplace report for the return period. Excel, CSV and ZIP files work. Files are read in this browser; nothing is uploaded.');
+      const plats = new Set(srcs.filter((s) => s.table && (s.include || s.otherKind === 'invoices')).map((s) => s.platform));
+      let h = vhead('Upload sales reports', 'Add every report for the return period, marketplace by marketplace. Excel, CSV and ZIP files work. Files are read in this browser; nothing is uploaded.');
       h += bizbar();
+      h += '<ol class="ustep"><li class="' + (plats.size ? 'done' : 'on') + '"><span>1</span>Choose a marketplace</li><li class="' + (plats.size ? 'done' : '') + '"><span>2</span>Add its reports</li><li class="' + (inc.length ? 'on' : '') + '"><span>3</span>Build GSTR-1</li></ol>';
       if (!srcs.length) h += '<div class="note sample"><span>No reports to hand? Load a sample seller with Amazon, Flipkart and Meesho sales for November 2026.</span><button class="btn sm" data-sample>Load sample seller</button></div>';
-      h += '<div class="block">' + drop('dz', 'Drop sales reports here, or choose files', 'Amazon MTR B2C and B2B · Flipkart Sales Report · Meesho GST ZIP · Shopify or WooCommerce orders · any sales register with invoice, state, taxable value and GST rate', '.csv,.txt,.tsv,.xlsx,.xls,.xlsb,.ods,.zip,.json') + '</div>';
+      h += '<div class="block mpick">' + marketGrid() + '</div>';
+      h += '<div class="block">' + drop('dz', 'Not sure which marketplace? Drop any report here', 'Milaan recognises Amazon, Flipkart and Meesho reports by their columns and matches the columns of any other sales sheet.', ACCEPT, true) + '</div>';
       if (srcs.length) {
-        h += '<div class="block"><div class="row" style="justify-content:space-between"><h3>Sheets</h3><button class="link bad" data-clear>Remove all</button></div><div class="files">' + srcs.map(srcRow).join('') + '</div>' + gstinNote() + '</div>';
-        h += '<div class="row" style="margin-top:22px"><button class="btn" data-build' + (inc.length ? '' : ' disabled') + '>Build GSTR-1</button><span class="muted small">' + int(inc.reduce((a, s) => a + s.rows, 0)) + ' rows from ' + inc.length + ' sheet' + (inc.length === 1 ? '' : 's') + '</span></div>';
+        h += '<div class="block"><div class="row" style="justify-content:space-between"><h3>Files added</h3><button class="link bad" data-clear>Remove all</button></div><p class="muted small" style="margin-top:4px">' + int(plats.size) + ' marketplace' + (plats.size === 1 ? '' : 's') + ' · ' + int(srcs.length) + ' sheet' + (srcs.length === 1 ? '' : 's') + '</p><div class="files">' + srcs.map(srcRow).join('') + '</div>' + gstinNote() + '</div>';
+        h += '<div class="buildbar"><button class="btn" data-build' + (inc.length ? '' : ' disabled') + '>Build GSTR-1</button><span class="muted small">' + int(inc.reduce((a, s) => a + s.rows, 0)) + ' rows from ' + inc.length + ' sheet' + (inc.length === 1 ? '' : 's') + '</span></div>';
       }
-      h += '<div class="block"><h3>Which report from each platform</h3><div class="guides">' + GUIDE.map(([t, d]) => '<details class="qa"><summary>' + esc(t) + '</summary><p>' + esc(d) + '</p></details>').join('') + '</div></div>';
       return h;
     },
     bind(el) {
-      bindDrop(el, 'dz', addFiles);
+      bindDrop(el, 'dz', (f) => addFiles(f));
       const find = (id) => S.sources.find((s) => s.id === id);
-      $$('[data-pl]', el).forEach((x) => { x.onchange = () => { find(x.dataset.pl).platform = x.value; S.dirty = true; }; });
+      $$('[data-mkt]', el).forEach((b) => { b.onclick = () => openMarket(b.dataset.mkt); });
+      const q = $('#mSearch', el);
+      if (q) q.oninput = () => {
+        const t = q.value.trim().toLowerCase();
+        let shown = 0;
+        $$('[data-mkt]', el).forEach((b) => { const on = !t || b.dataset.q.includes(t); b.hidden = !on; if (on) shown++; });
+        $$('.mgroup', el).forEach((g) => { g.hidden = !$$('[data-mkt]', g).some((b) => !b.hidden); });
+        const none = $('.mnone', el); if (none) none.hidden = shown > 0;
+      };
+      $$('[data-pl]', el).forEach((x) => { x.onchange = () => { find(x.dataset.pl).platform = x.value; S.dirty = true; refresh(); }; });
       $$('[data-sg]', el).forEach((x) => { x.onchange = () => { find(x.dataset.sg).sign = x.value; S.dirty = true; }; });
       $$('[data-inc]', el).forEach((x) => {
         x.onchange = () => {
@@ -164,6 +239,8 @@
       if (c) c.onclick = async () => { if (await UI.ask('Remove all sheets?', 'The files stay on your computer; only this list is cleared.', 'Remove all')) { S.sources = []; S.res = null; S.lines = []; UI.updateRail(); refresh(); } };
       const b = $('[data-build]', el);
       if (b) b.onclick = build;
+      const want = G.store.get('openMarket', '');
+      if (want) { G.store.del('openMarket'); setTimeout(() => openMarket(want), 0); }
     }
   });
 
@@ -234,7 +311,7 @@
     const cols = [
       { h: 'Platform', f: (p) => esc(nm(p.platform)) }, { h: 'Rows', n: 1, f: (p) => int(p.rows) }, { h: 'Orders', n: 1, f: (p) => int(p.orders) },
       { h: 'Sales', n: 1, f: (p) => amt(p.sales) }, { h: 'Returns', n: 1, f: (p) => amt(p.returns) }, { h: 'Net taxable', n: 1, f: (p) => '<b>' + amt(p.txval) + '</b>' },
-      { h: 'GST', n: 1, f: (p) => amt(taxOf(p)) }, { h: 'TCS in report', n: 1, f: (p) => amt(p.tcsT) }, { h: 'TDS 194-O', n: 1, f: (p) => amt(p.tds) }
+      { h: 'GST', n: 1, f: (p) => amt(taxOf(p)) }, { h: 'TCS in report', n: 1, f: (p) => amt(p.tcsT) }, { h: 'Income-tax TDS', n: 1, f: (p) => amt(p.tds) }
     ];
     const T = res.platforms.reduce((a, p) => { a.rows += p.rows; a.orders += p.orders; a.sales += p.sales; a.returns += p.returns; a.txval += p.txval; a.tax += taxOf(p); a.tcs += p.tcsT; a.tds += p.tds; return a; }, { rows: 0, orders: 0, sales: 0, returns: 0, txval: 0, tax: 0, tcs: 0, tds: 0 });
     return tbl(cols, res.platforms, { stack: true, foot: ['Total', int(T.rows), int(T.orders), amt(T.sales), amt(T.returns), amt(T.txval), amt(T.tax), amt(T.tcs), amt(T.tds)] }) +

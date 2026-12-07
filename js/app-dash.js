@@ -295,10 +295,12 @@
     title: 'Plans',
     render() {
       let h = vhead('Plans', 'Every feature works today without paying or signing up. Paid plans will add what needs a server: accounts, sync across devices and reminders.');
-      h += '<div class="plans">' +
+      const own = G.cfg && G.cfg.plans;
+      h += '<div class="plans">' + (own ? G.site.plansHtml('app') + '</div>' :
         '<div class="plan pick"><span class="tag">Your plan</span><h3>Seller</h3><div class="price"><span>₹0</span> <small>every month</small></div><ul><li>GSTR-1 JSON and Excel from 16 marketplaces and your own store</li><li>TCS, ITC and payment checks, GSTR-3B working</li><li>Profit and loss, picklist, label cropper</li><li>Every free tool, any number of GSTINs</li></ul><a class="btn" href="#upload">Upload reports</a></div>' +
         '<div class="plan"><span class="tag soon-tag">Coming soon</span><h3>Seller Plus</h3><div class="price tbd">Not priced yet</div><ul><li>Everything in Seller</li><li>Account with history synced across devices</li><li>Reminders before GSTR-1 and GSTR-3B are due</li><li>Priority help</li></ul><p class="soon">Not open yet. Everything in Seller is free in the meantime.</p></div>' +
-        '<div class="plan"><span class="tag soon-tag">Coming soon</span><h3>CA and agencies</h3><div class="price tbd">Not priced yet</div><ul><li>Every client GSTIN in one dashboard</li><li>Staff logins and review before filing</li><li>Bulk processing of client reports</li><li>Your firm’s name on the Excel working</li></ul><p class="soon">Not open yet. Everything in Seller is free in the meantime.</p></div></div>';
+        '<div class="plan"><span class="tag soon-tag">Coming soon</span><h3>CA and agencies</h3><div class="price tbd">Not priced yet</div><ul><li>Every client GSTIN in one dashboard</li><li>Staff logins and review before filing</li><li>Bulk processing of client reports</li><li>Your firm’s name on the Excel working</li></ul><p class="soon">Not open yet. Everything in Seller is free in the meantime.</p></div></div>');
+      if (own) return h;
       const rows = [
         ['GSTR-1 JSON and Excel from 16 marketplaces', 1, 1, 1], ['TCS, ITC and payment reconciliation', 1, 1, 1], ['GSTR-3B working with interest and late fee', 1, 1, 1],
         ['Profit and loss, picklist and label cropper', 1, 1, 1], ['Free tools: JSON ⇄ Excel, validator, GSTIN checker, calculators', 1, 1, 1], ['Any number of GSTINs on this device', 1, 1, 1],

@@ -28,8 +28,25 @@
     'hsn-negative': ['warn', 'Net value for an HSN is negative (returns exceed sales)'],
     'eco-missing': ['warn', 'E-commerce operator GSTIN not set (needed for Table 14)'],
     'dup-invoice': ['warn', 'Same invoice number found in more than one file'],
-    'note-date': ['info', 'Credit note date moved to the last day of the period']
+    'dup-order': ['warn', 'Same order sold in two different files. Check that no report was added twice'],
+    'note-date': ['info', 'Credit note date moved to the last day of the period'],
+    'inv-missing': ['warn', 'Sales without an invoice number, so they cannot be counted in Table 13 (documents issued). Add the marketplace’s invoice report, or enter the series under Documents'],
+    'rate-old-slab': ['warn', '12% or 28% on a sale after 22 September 2025, when most goods moved to 5%, 18% or 40%. Check the rate set on the marketplace'],
+    'rate-apparel': ['warn', 'Clothing or footwear rate does not follow the rule from 22 September 2025: 5% up to ₹2,500 a piece, 18% above']
   };
+  // GST rate changes of 22 September 2025 (56th GST Council)
+  const GST2_FROM = 20250922;
+  function rateChecks(l) {
+    if (l.kind !== 'sale' || !l.rate || dateKey(l.invDate) < GST2_FROM) return;
+    const h = l.hsn || '';
+    if ((l.rate === 12 || l.rate === 28) && !/^24/.test(h) && !/^210690/.test(h)) l.flags.push('rate-old-slab');
+    const apparel = /^6[12]/.test(h), shoes = /^640[1-5]/.test(h);
+    if (apparel || shoes) {
+      const unit = Math.abs(l.taxable) / Math.max(1, Math.abs(l.qty || 0));
+      const want = unit <= 2500 + 0.005 ? 5 : 18;
+      if (l.rate !== want && !l.flags.includes('rate-old-slab')) l.flags.push('rate-apparel');
+    }
+  }
 
   function periodRange(p) {
     const m = p.m, y = p.y;
@@ -130,10 +147,18 @@
       l.nil = !l.rate;
       l.eco = ecoOf(l.platform);
       if (l.b2b && !gstinInfo(l.buyerGstin).valid) l.flags.push('b2b-bad-gstin');
+      if (l.kind === 'sale' && !l.invNo && !l.b2b && (Math.abs(l.taxable) > 0.005 || Math.abs(l.invValue) > 0.005)) l.flags.push('inv-missing');
+      rateChecks(l);
       if (l.kind === 'sale' && l.invNo) {
         const s = invSrc.get(l.invNo);
         if (!s) invSrc.set(l.invNo, l.src);
         else if (s !== l.src && !l.flags.includes('dup')) { l.flags.push('dup'); W.add('dup-invoice', l, l.taxable); }
+      } else if (l.kind === 'sale' && l.orderId) {
+        // the same order sold in two different files usually means a report was added twice
+        const k = 'o|' + l.platform + '|' + l.orderId + '|' + (l.sku || '');
+        const s = invSrc.get(k);
+        if (!s) invSrc.set(k, l.src);
+        else if (s !== l.src && !l.flags.includes('dup')) { l.flags.push('dup'); W.add('dup-order', l, l.taxable); }
       }
       keep.push(l);
     }
@@ -447,7 +472,7 @@
       ['Net liability', '', r2(res.liability.txval), r2(res.liability.iamt), r2(res.liability.camt), r2(res.liability.samt), r2(res.liability.csamt)],
       ['12 HSN summary', S.hsn.count, r2(S.hsn.txval), r2(S.hsn.iamt), r2(S.hsn.camt), r2(S.hsn.samt), r2(S.hsn.csamt)],
       ['14 Supplies through e-commerce operators', S.eco.count, r2(S.eco.txval), r2(S.eco.iamt), r2(S.eco.camt), r2(S.eco.samt), r2(S.eco.csamt)], [],
-      ['Platform', 'Rows', 'Sales (taxable)', 'Returns (taxable)', 'Net taxable', 'Tax', 'TCS in report', 'TDS 194-O']
+      ['Platform', 'Rows', 'Sales (taxable)', 'Returns (taxable)', 'Net taxable', 'Tax', 'TCS in report', 'Income-tax TDS (194-O / 393)']
     ].concat(res.platforms.map((x) => [G.ingest.PLAT[x.platform] ? G.ingest.PLAT[x.platform].name : x.platform, x.rows, r2(x.sales), r2(x.returns), r2(x.txval), r2(taxOf(x)), r2(x.tcsT), r2(x.tds)]));
     const ws0 = X.utils.aoa_to_sheet(sumRows);
     ws0['!cols'] = [{ wch: 40 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }];

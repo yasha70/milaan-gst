@@ -53,8 +53,16 @@
     const m = p.m, y = p.y;
     const nm = m === 12 ? 1 : m + 1, ny = m === 12 ? y + 1 : y;
     const st = (p.gstin || '').slice(0, 2);
-    if (p.freq === 'Q') return { gstr1: { y: ny, m: nm, d: 13 }, gstr3b: { y: ny, m: nm, d: CAT_X.includes(st) ? 22 : 24 } };
-    return { gstr1: { y: ny, m: nm, d: 11 }, gstr3b: { y: ny, m: nm, d: 20 } };
+    const q = p.freq === 'Q';
+    const out = q ? { gstr1: { y: ny, m: nm, d: 13 }, gstr3b: { y: ny, m: nm, d: CAT_X.includes(st) ? 22 : 24 } } : { gstr1: { y: ny, m: nm, d: 11 }, gstr3b: { y: ny, m: nm, d: 20 } };
+    // extensions notified by the government, entered in the admin panel
+    const ov = G.site && G.site.dueOverride;
+    if (ov) {
+      const a = ov(q ? 'GSTR-1 (QRMP)' : 'GSTR-1', y, m, p.gstin), b = ov(q ? 'GSTR-3B (QRMP)' : 'GSTR-3B', y, m, p.gstin);
+      if (a) out.gstr1 = { y: a.y, m: a.m, d: a.d, ext: true };
+      if (b) out.gstr3b = { y: b.y, m: b.m, d: b.d, ext: true };
+    }
+    return out;
   }
   function gstr3b(res, itc, tcs, filing) {
     const L = res.liability;

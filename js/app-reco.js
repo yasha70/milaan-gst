@@ -104,6 +104,7 @@
       const r = G.reco.gstr3b(Object.assign({}, res, { profile: Object.assign({}, res.profile, { slab: p.slab || 'a' }) }), st.itc, tcs, filing);
       const u = r.setoff.use, L = r.t31a;
       const cashTax = r.cash.i + r.cash.c + r.cash.s + r.cash.cs;
+      if (p.y * 100 + p.m >= 202507) h += '<div class="note" style="margin-bottom:16px">From the July 2025 tax period, the tax on sales that the portal fills into GSTR-3B from GSTR-1 cannot be edited in GSTR-3B. If GSTR-1 had a mistake, correct it in GSTR-1A before you file GSTR-3B.</div>';
       const total = cashTax + r.interest + r.lateFee;
       const itcUsed = Object.values(u).reduce((a, x) => a + x, 0);
       const tcsUsed = (r.setoff.cash.i - r.cash.i) + (r.setoff.cash.c - r.cash.c) + (r.setoff.cash.s - r.cash.s);

@@ -38,7 +38,7 @@
     ['taxable', 'Taxable value'], ['invValue', 'Invoice value incl. GST'], ['rate', 'GST rate %'],
     ['igstRate', 'IGST rate'], ['cgstRate', 'CGST rate'], ['sgstRate', 'SGST/UTGST rate'],
     ['totalTax', 'Total tax'], ['igst', 'IGST amount'], ['cgst', 'CGST amount'], ['sgst', 'SGST/UTGST amount'], ['cess', 'Cess amount'],
-    ['tcsIgst', 'TCS IGST'], ['tcsCgst', 'TCS CGST'], ['tcsSgst', 'TCS SGST'], ['tcsTotal', 'TCS total'], ['tds', 'TDS u/s 194-O'],
+    ['tcsIgst', 'TCS IGST'], ['tcsCgst', 'TCS CGST'], ['tcsSgst', 'TCS SGST'], ['tcsTotal', 'TCS total'], ['tds', 'Income-tax TDS (194-O / 393)'],
     ['noteNo', 'Credit note number'], ['noteDate', 'Credit note date'], ['shipping', 'Taxable shipping']
   ];
   const FIELD_LABEL = Object.fromEntries(FIELDS);
@@ -47,7 +47,7 @@
   const SYN = {
     invNo: ['invoice number', 'invoice no', 'invoice id', 'buyer invoice id', 'seller invoice number', 'invoice num', 'inv no', 'bill no', 'bill number', 'document number', 'doc no', 'voucher no', 'invoice'],
     invDate: ['invoice date', 'buyer invoice date', 'inv date', 'bill date', 'document date', 'voucher date', 'transaction date', 'shipment date', 'order date', 'date'],
-    txnType: ['transaction type', 'event sub type', 'event type', 'txn type', 'order type', 'document type', 'sale type', 'type', 'order status', 'status'],
+    txnType: ['transaction type', 'event sub type', 'event type', 'txn type', 'order type', 'document type', 'invoice type', 'voucher type', 'sale type', 'type', 'order status', 'status'],
     orderId: ['order id', 'sub order no', 'sub order num', 'suborder id', 'order item id', 'order number', 'order no', 'order'],
     sellerGstin: ['seller gstin', 'supplier gstin', 'gstin of supplier', 'seller gst number', 'seller gst', 'warehouse gstin', 'gstin'],
     buyerGstin: ['customer bill to gstid', 'buyer gstin', 'customer gstin', 'gstin uin of recipient', 'gstin of recipient', 'recipient gstin', 'business gst number', 'customer gst number', 'bill to gstin', 'party gstin', 'ctin'],
@@ -221,7 +221,10 @@
     const out = [];
     for (const f of files) {
       const buf = f.buffer || (await f.arrayBuffer());
-      try { await readOne(f.name, buf, out); } catch (e) { out.push({ name: f.name, error: e.message || String(e) }); }
+      try { await readOne(f.name, buf, out); } catch (e) {
+        const m = e.message || String(e);
+        out.push({ name: f.name, error: /password|encrypt/i.test(m) ? 'This file is password-protected. Open it in Excel, save a copy without a password, and add that copy.' : m });
+      }
     }
     return out;
   }
@@ -360,6 +363,15 @@
         if (other) { src.include = false; src.otherKind = other.kind; src.note = 'Looks like a ' + other.label + '.'; }
       }
       src.need = missingRequired(src);
+      // A list of invoice numbers by order (for example Meesho's tax invoice report): it fills Table 13, it is not a sales report
+      // (a full sales report that happens to be called "invoice report", as on JioMart, stays a sales report)
+      const named = /tax[\s_-]*invoice[\s_-]*details/i.test(file.name + ' ' + sh.name) && t.keys.some((k) => /\bsub ?order\b/.test(k));
+      if (src.adapter === 'generic' && !src.otherKind && (src.need.length || named) && invoiceCols(src.map)) {
+        const c = invoiceCols(src.map);
+        src.otherKind = 'invoices'; src.invCols = c; src.include = false; src.need = [];
+        src.report = 'Invoice numbers';
+        src.note = invNote(t.data, c);
+      }
       if (src.need.length && src.adapter === 'generic' && !src.otherKind) {
         src.include = false;
         src.note = 'Map the columns to include this sheet.';
@@ -369,6 +381,60 @@
     }
     if (!sources.length) sources.push({ id: 's' + ++SRC_ID, fileName: file.name, sheet: '', error: 'No table with headers found in this file.', include: false });
     return sources;
+  }
+  const int0 = (n) => Number(n).toLocaleString('en-IN');
+  function invNote(data, c) {
+    let inv = 0, cn = 0;
+    for (const r of data) {
+      if (!str(r[c.order]) || !str(r[c.inv])) continue;
+      if (c.type >= 0 && /credit|return|refund/i.test(str(r[c.type]))) cn++; else inv++;
+    }
+    return int0(inv) + ' invoice number' + (inv === 1 ? '' : 's') + (cn ? ' and ' + int0(cn) + ' credit note number' + (cn === 1 ? '' : 's') : '') +
+      '. They are matched to your sales by order ID, so those sales count in Table 13 (documents issued).';
+  }
+  function invoiceCols(map) {
+    if (!map || map.orderId === undefined || map.invNo === undefined || map.orderId === map.invNo) return null;
+    return { order: map.orderId, inv: map.invNo, date: map.invDate !== undefined ? map.invDate : -1, type: map.txnType !== undefined ? map.txnType : -1 };
+  }
+  // order ID → invoice (or credit note) number, from every invoice list added
+  function invoiceIndex(sources) {
+    const inv = new Map(), notes = new Map();
+    for (const s of sources) {
+      if (s.otherKind !== 'invoices' || !s.table || !s.invCols) continue;
+      const c = s.invCols;
+      for (const r of s.table.data) {
+        const o = upper(r[c.order]), n = str(r[c.inv]).trim();
+        if (!o || !n) continue;
+        const note = c.type >= 0 && /credit|return|refund/i.test(str(r[c.type]));
+        (note ? notes : inv).set(o, { no: n, date: c.date >= 0 ? parseDate(r[c.date]) : null });
+      }
+    }
+    return { inv, notes, size: inv.size + notes.size };
+  }
+  // a sheet added as "invoice numbers" by the person: use it as an invoice list if it has the two columns
+  function asInvoiceList(src) {
+    if (!src.table || src.otherKind === 'invoices') return !!src.table;
+    const c = invoiceCols(src.map);
+    if (!c) { src.include = false; src.note = 'This sheet has no order ID and invoice number columns, so it cannot fill Table 13.'; return false; }
+    src.otherKind = 'invoices'; src.invCols = c; src.include = false; src.need = [];
+    src.report = 'Invoice numbers';
+    src.note = invNote(src.table.data, c);
+    delete src.multi;
+    return true;
+  }
+  function applyInvoices(lines, idx) {
+    let matched = 0, missing = 0;
+    for (const l of lines) {
+      if (!l.orderId) continue;
+      if (l.kind === 'sale' && !l.invNo) {
+        const x = idx.inv.get(upper(l.orderId));
+        if (x) { l.invNo = x.no; if (!l.invDate && x.date) l.invDate = x.date; matched++; } else missing++;
+      } else if (l.kind === 'return' && !l.noteNo) {
+        const x = idx.notes.get(upper(l.orderId));
+        if (x) { l.noteNo = x.no; if (!l.noteDate && x.date) l.noteDate = x.date; }
+      }
+    }
+    return { matched, missing };
   }
   function missingRequired(src) {
     const m = src.map || {};
@@ -511,5 +577,5 @@
     return out;
   }
 
-  G.ingest = { PLATFORMS, PLAT, FIELDS, FIELD_LABEL, SYN, ADAPTERS, readFiles, readOne, parseCSV, extractTable, analyze, toLines, genericMap, missingRequired, classify, cleanHsn, cleanGstin, detectPlatformByName };
+  G.ingest = { PLATFORMS, PLAT, FIELDS, FIELD_LABEL, SYN, ADAPTERS, readFiles, readOne, parseCSV, extractTable, analyze, toLines, genericMap, missingRequired, classify, cleanHsn, cleanGstin, detectPlatformByName, invoiceIndex, applyInvoices, asInvoiceList };
 })(typeof window !== 'undefined' ? window : globalThis);

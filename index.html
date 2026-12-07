@@ -110,6 +110,7 @@
           <div><b>Offline and wholesale</b><span>Sales register from Tally, Busy or Excel</span></div>
           <div><b>Any other Excel or CSV</b><span>Invoice, state, taxable value and rate</span></div>
         </div>
+        <p class="tm-note">Marketplace names and logos belong to their owners. They are shown only to say which reports Milaan reads; Milaan is not linked to or endorsed by any of them.</p>
       </div>
     </section>
 
@@ -166,7 +167,7 @@
               <li><b>GSTR-1 JSON ⇄ Excel</b><span>Read any GSTR-1 JSON as Excel, or turn the offline-tool Excel into JSON.</span></li>
               <li><b>Error report reader and JSON validator</b><span>See which records the portal rejected and why, or check a JSON before you upload it.</span></li>
               <li><b>GSTIN checker</b><span>Check-digit, state and PAN for thousands of GSTINs at once.</span></li>
-              <li><b>Calculators and due dates</b><span>GST, TCS, TDS 194-O, interest and late fee, with your next deadlines.</span></li>
+              <li><b>Calculators and due dates</b><span>GST, TCS, income-tax TDS, interest and late fee, with your next deadlines.</span></li>
             </ul>
             <a class="go" href="#json-excel">Open the tools →</a>
           </article>
@@ -271,7 +272,7 @@
             <details class="qa"><summary>I file quarterly under QRMP.</summary><p>Choose Quarterly for the business. The return then covers all three months of the quarter, and due dates follow the QRMP calendar for your state.</p></details>
             <details class="qa"><summary>A report from my marketplace is not recognised.</summary><p>Press Columns next to the sheet and pick which column holds the taxable value, rate or tax, and delivery state. The match is remembered for files with the same columns.</p></details>
             <details class="qa"><summary>Is this connected to GSTN or to the marketplaces?</summary><p>No. Milaan is an independent tool. It is not affiliated with GSTN, CBIC, Amazon, Flipkart, Meesho or any marketplace named on this site; their names are used only to say which reports can be read.</p></details>
-            <details class="qa"><summary>What happens when the rules change?</summary><p>Changes such as the HSN split into B2B and B2C from May 2025, the B2C large limit and the TCS rate are applied by return period, so older months are still prepared under the rules of their time.</p></details>
+            <details class="qa"><summary>What happens when the rules change?</summary><p>Changes such as the HSN split into B2B and B2C and the mandatory Table 13 from May 2025, the B2C large limit and the TCS rate are applied by return period, so older months are still prepared under the rules of their time. Sales after 22 September 2025 are also checked against the new rates: most goods moved from 12% and 28% to 5%, 18% or 40%, and clothing and footwear are 5% up to ₹2,500 a piece and 18% above.</p></details>
           </div>
         </div>
       </div>
@@ -285,7 +286,8 @@
           <div>
             <details class="qa"><summary>Amazon: Merchant Tax Report</summary><ol><li>Seller Central → Reports → Tax Document Library.</li><li>Open Merchant Tax Report (MTR) and generate it for the month.</li><li>Download both MTR B2C and MTR B2B; drop both files together.</li></ol></details>
             <details class="qa"><summary>Flipkart: Sales Report</summary><ol><li>Seller Hub → Reports → Report Centre.</li><li>Under tax reports, request the Sales Report for the month.</li><li>Download the Excel when it is ready. Shopsy orders are inside the same report.</li></ol></details>
-            <details class="qa"><summary>Meesho: GST report</summary><ol><li>Supplier Panel → Payments, then the GST report download for the month.</li><li>You get a ZIP with tcs_sales and tcs_sales_return.</li><li>Drop the ZIP as it is; both sheets are read and returns are netted.</li></ol></details>
+            <details class="qa"><summary>Meesho: GST report and tax invoices</summary><ol><li>Supplier Panel → Payments → Download → GST Report for the month.</li><li>You get a ZIP with tcs_sales and tcs_sales_return. Add the ZIP as it is; both are read and returns are netted.</li><li>Also download Supplier Panel → Payments → Tax Invoice. It has the invoice numbers that Table 13 (documents issued) needs, which the GST report does not.</li></ol></details>
+            <details class="qa"><summary>Myntra: GSTR-1 Packed, RT and RTO files</summary><ol><li>Seller Panel → Reports → GST Reports.</li><li>Download the GSTR-1 Packed File (sales) and GSTR Report RT and RTO (returns) for the month.</li><li>In Upload reports, open Myntra and add each file under its own heading, so returns are read as returns.</li></ol></details>
             <details class="qa"><summary>Other marketplaces and your own store</summary><ol><li>Download the month’s GST, tax or sales report from the seller panel, or the orders export from Shopify or WooCommerce.</li><li>Drop it in. If a column is not recognised, press Columns once.</li></ol></details>
           </div>
           <div>
@@ -378,7 +380,7 @@
       <button class="icon-btn menu-btn" type="button" aria-controls="side" aria-expanded="false" aria-label="Open menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="crumb"><span id="crumbSec"></span><b id="crumb">Dashboard</b></div>
       <span class="spacer"></span>
-      <a class="btn sm" href="#upload"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>Upload reports</a>
+      <a class="btn sm top-up" href="#upload"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>Upload reports</a>
       <a class="btn ghost sm top-site" href="#">Website</a>
     </header>
     <main class="view" id="view" tabindex="-1"></main>
@@ -390,6 +392,7 @@
 
 <script src="js/core.js"></script>
 <script src="js/ingest.js"></script>
+<script src="js/markets.js"></script>
 <script src="js/gstr1.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/reco.js"></script>
@@ -400,5 +403,6 @@
 <script src="js/app-tools.js"></script>
 <script src="js/labels.js"></script>
 <script src="js/app-dash.js"></script>
+<script src="js/site.js"></script>
 </body>
 </html>

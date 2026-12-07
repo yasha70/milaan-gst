@@ -148,8 +148,14 @@
       r[0] = 'Sales Return';
       ret.push(r);
     }
+    // Meesho's GST report has no invoice numbers; its tax invoice list gives them by sub-order, for Table 13
+    const fys = String(fy % 100).padStart(2, '0') + String((fy + 1) % 100).padStart(2, '0');
+    const inv = [['Sub Order No', 'Order Date', 'Invoice No', 'Invoice Date', 'Invoice Type']];
+    made.slice().sort((a, b) => (a[4] < b[4] ? -1 : a[4] > b[4] ? 1 : 0)).forEach((r, i) => inv.push([r[3], r[4].slice(0, 10), 'MSH' + fys + '-' + String(i + 1).padStart(5, '0'), r[4].slice(0, 10), 'Sales']));
+    ret.slice(1).sort((a, b) => (a[4] < b[4] ? -1 : a[4] > b[4] ? 1 : 0)).forEach((r, i) => inv.push([r[3], r[4].slice(0, 10), 'MSHCN' + fys + '-' + String(i + 1).padStart(4, '0'), r[4].slice(0, 10), 'Credit Note']));
     return [{ name: 'meesho_gst_report_' + pad2(m) + '_' + y + '.zip / tcs_sales.xlsx', sheets: [{ name: 'tcs_sales', rows: sales }] },
-      { name: 'meesho_gst_report_' + pad2(m) + '_' + y + '.zip / tcs_sales_return.xlsx', sheets: [{ name: 'tcs_sales_return', rows: ret }] }];
+      { name: 'meesho_gst_report_' + pad2(m) + '_' + y + '.zip / tcs_sales_return.xlsx', sheets: [{ name: 'tcs_sales_return', rows: ret }] },
+      { name: 'meesho_tax_invoice_details_' + pad2(m) + '_' + y + '.xlsx', sheets: [{ name: 'Tax Invoice Details', rows: inv }] }];
   }
 
   function salesFiles(m, y) {
