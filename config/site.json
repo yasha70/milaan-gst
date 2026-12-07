@@ -1,11 +1,75 @@
 {
   "version": 1,
-  "updated": "",
-  "announcement": { "on": false, "text": "", "link": "", "linkText": "", "tone": "info", "from": "", "to": "" },
+  "announcement": {
+    "on": false,
+    "text": "",
+    "link": "",
+    "linkText": "",
+    "tone": "info",
+    "from": "",
+    "to": ""
+  },
   "dueDates": [],
-  "plans": null,
+  "plans": [
+    {
+      "name": "Seller",
+      "tag": "Available now",
+      "price": "₹10",
+      "period": "every month",
+      "features": [
+        "GSTR-1 JSON and Excel from 16 marketplaces and your own store",
+        "TCS, ITC and payment checks, GSTR-3B working",
+        "Profit and loss, picklist, label cropper",
+        "Every free tool, any number of GSTINs"
+      ],
+      "button": "Start now",
+      "link": "#upload",
+      "status": "live",
+      "note": "",
+      "pick": true
+    },
+    {
+      "name": "Seller Plus",
+      "tag": "Coming soon",
+      "price": "299",
+      "period": "",
+      "features": [
+        "Everything in Seller",
+        "Account with history synced across devices",
+        "Reminders before GSTR-1 and GSTR-3B are due",
+        "Priority help"
+      ],
+      "button": "",
+      "link": "",
+      "status": "soon",
+      "note": "Not open yet. Everything in Seller is free in the meantime.",
+      "pick": false
+    },
+    {
+      "name": "CA and agencies",
+      "tag": "Coming soon",
+      "price": "",
+      "period": "",
+      "features": [
+        "Every client GSTIN in one dashboard",
+        "Staff logins and review before filing",
+        "Bulk processing of client reports",
+        "Your firm’s name on the Excel working"
+      ],
+      "button": "",
+      "link": "",
+      "status": "soon",
+      "note": "Not open yet. Everything in Seller is free in the meantime.",
+      "pick": false
+    }
+  ],
   "markets": {},
   "extraMarkets": [],
   "faq": null,
-  "contact": { "whatsapp": "", "link": "", "linkText": "" }
+  "contact": {
+    "whatsapp": "",
+    "link": "",
+    "linkText": ""
+  },
+  "updated": "2026-12-07T18:41:32.143Z"
 }
