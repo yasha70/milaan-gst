@@ -176,12 +176,20 @@ without a name or an extension without a date, are listed at the top of each sec
 **Publishing.** The settings live in `config/site.json` in this repository, and uploaded logos in
 `assets/logos/`. To publish from the panel you need a GitHub token:
 
-1. On GitHub: Settings → Developer settings → Personal access tokens → Fine-grained tokens →
-   Generate new token. Set it to expire in 30 days or less.
-2. Repository access: Only select repositories → this repository.
-3. Permissions: Contents: Read and write. Also Pages: Read-only if you want the panel to say when
-   the website has updated.
-4. In the panel, open Publish and backup, paste the token, Connect, then Publish to the website.
+1. In the panel, open Publish and backup → How to make a token → **Open GitHub's new-token page,
+   filled in for this panel**. It sets the name, a 30-day expiry, Contents: Read and write and
+   Pages: Read-only. (By hand: Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token, with those permissions.)
+2. Repository access: **Only select repositories** → this repository. GitHub does not let a link
+   choose this for you, and the default, "Public repositories", can only read.
+3. Generate the token, copy it, paste it in the panel and Connect, then Publish to the website.
+
+**"This token can read the repository but cannot save to it."** The panel checks this when you
+connect, without changing anything, and offers **Fix it now**: open GitHub with a new token filled
+in, pick the repository, then paste the new token in the dialog and press **Use it and publish**.
+Or edit the token you have at GitHub → Settings → Developer settings → Fine-grained tokens → the
+token → Edit: Only select repositories → this repository, Contents: Read and write, Update; then
+press **Try again** in the dialog. The draft is kept either way.
 
 The token stays in the open tab's memory only. It is never saved in the browser, it is sent only
 to `api.github.com`, and closing the tab forgets it. GitHub Pages takes a minute or two to update

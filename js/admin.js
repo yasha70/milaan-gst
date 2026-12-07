@@ -197,7 +197,7 @@
     const m = (j && j.message) || '';
     if (st === 401) return 'GitHub did not accept the token. Check that it was copied in full and has not expired.';
     if (st === 403 && /rate limit/i.test(m)) return 'GitHub’s limit on requests was reached. Try again in a few minutes.';
-    if (st === 403) return 'The token is not allowed to do this. Give it Contents: Read and write on this repository.';
+    if (st === 403) return 'This token cannot save to the repository. It needs Contents: Read and write.';
     if (st === 404) return 'Not found. Check the repository and branch names, and that the token can reach this repository.';
     if (st === 409) return 'The file changed on GitHub while publishing. Press Publish again.';
     if (st === 422) return 'GitHub refused the change' + (m ? ': ' + m : '.');
@@ -220,7 +220,7 @@
       }
       try { j = await r.json(); } catch (e) { /* no body */ }
     } finally { clearTimeout(timer); }
-    if (!r.ok) throw Object.assign(new Error(ghMsg(r.status, j)), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(ghMsg(r.status, j)), { status: r.status, method, rate: r.status === 429 || (r.status === 403 && /rate limit/i.test((j && j.message) || '')) });
     return j;
   }
   const rp = (path) => '/repos/' + encodeURIComponent(A.gh.owner) + '/' + encodeURIComponent(A.gh.repo) + (path ? '/' + path : '');
@@ -267,9 +267,11 @@
       if (branch) await gh('GET', rp('branches/' + encodeURIComponent(branch)));
       A.gh.branch = branch || r.default_branch || 'main';
       A.gh.push = r.permissions ? !!r.permissions.push : null;
+      A.gh.write = null;
       try { const u = await gh('GET', '/user'); A.gh.login = (u && u.login) || ''; } catch (e) { /* the name is only shown */ }
       G.store.set('adm-repo', { owner, repo, branch });
       await pull();
+      A.gh.write = await canWrite();
     } catch (e) {
       token = ''; A.gh = null;
       throw e;
@@ -279,7 +281,85 @@
     const f = await getFile(CFG_PATH);
     rebase(readCfg(f.text));
     A.pubSha = f.sha;
+    A.pubText = f.text;
     save();
+  }
+  // GitHub checks the token's permission before anything else, so a save that cannot apply (its sha
+  // matches no file) tells whether the token may write, without changing anything
+  async function canWrite() {
+    if (!A.gh || !A.pubSha) return null;
+    try {
+      await gh('PUT', rp('contents/' + CFG_PATH), { message: 'Check that the token can save (changes nothing)', content: b64enc(A.pubText || ''), branch: A.gh.branch, sha: '0'.repeat(40) });
+      return true;
+    } catch (e) {
+      if ((e.status === 403 && !e.rate) || e.status === 404) return false;
+      if (e.status === 409 || e.status === 422) return true;
+      return null;
+    }
+  }
+  // a GitHub page for a new fine-grained token with the settings this panel needs filled in
+  function newTokenUrl(owner, repo) {
+    const q = new URLSearchParams({
+      name: 'Milaan admin ' + new Date().toISOString().slice(0, 16).replace('T', ' '),
+      description: 'Publish from the Milaan admin panel' + (owner && repo ? ' to ' + owner + '/' + repo : ''),
+      expires_in: '30', contents: 'write', metadata: 'read', pages: 'read'
+    });
+    if (owner) q.set('target_name', owner);
+    return 'https://github.com/settings/personal-access-tokens/new?' + q.toString();
+  }
+  // the token can read but not save: the two ways to fix it, one tap each
+  function writeHelp() {
+    const g = A.gh || {};
+    const repo = esc(g.repo || 'this website’s repository');
+    const classic = token.startsWith('ghp_');
+    modal('<h3 id="mh">Let the token save to ' + esc((g.owner ? g.owner + '/' : '') + (g.repo || 'the repository')) + '</h3>' +
+      '<p>The token you pasted can read the repository but not save to it, so nothing was published. Publishing needs <b>Contents: Read and write</b>. Your changes are kept.</p>' +
+      '<div class="fixopt"><h4>Quickest: a new token, filled in for you</h4><ol class="alist num">' +
+        '<li><a class="btn sm" data-newtok href="' + esc(newTokenUrl(g.owner, g.repo)) + '" target="_blank" rel="noopener noreferrer">Open GitHub with the token filled in</a></li>' +
+        '<li>On that page, under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b>' + repo + '</b>. Press <b>Generate token</b> and copy it.</li>' +
+        '<li>Paste it here:<form data-form="newtok" autocomplete="off" novalidate><label class="sr" for="newTok">New access token</label><input id="newTok" name="token" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" autocomplete="off"><button class="btn" type="submit">Use it and publish</button></form></li>' +
+      '</ol></div>' +
+      (classic ? '' : '<details class="howto"><summary>Or fix the token you already have</summary><ol class="alist num">' +
+        '<li><a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">Open your fine-grained tokens on GitHub</a> and choose the token you pasted.</li>' +
+        '<li>Press <b>Edit</b>. Under Repository access, choose <b>Only select repositories</b> and make sure <b>' + repo + '</b> is picked. (A token set to “Public repositories” can only read.)</li>' +
+        '<li>Under Permissions, set <b>Contents</b> to <b>Read and write</b>, then press <b>Update</b>.</li>' +
+        '<li>Come back here and press Try again. The same token keeps working.</li></ol>' +
+        '<div class="row"><button class="btn ghost sm" type="button" data-retry>Try again</button></div></details>') +
+      '<div class="row end" style="margin-top:18px"><a href="#publish" data-close>Publish without a token</a><button class="btn ghost" type="button" data-close>Close</button></div>',
+      (box, close) => {
+        const f = $('form[data-form=newtok]', box);
+        f.addEventListener('submit', async (e) => { e.preventDefault(); if (await useNewToken(f.token)) { close(); publish(); } });
+        const r = $('[data-retry]', box);
+        if (r) r.addEventListener('click', async () => {
+          busy('Checking the token…');
+          const w = await canWrite();
+          done();
+          if (w === false) { toast('The token still cannot save. Check that ' + (g.repo || 'the repository') + ' is selected and Contents is set to Read and write.', true); return; }
+          if (A.gh) A.gh.write = w;
+          rerender(); close(); publish();
+        });
+      });
+    const first = $('#modal [data-newtok]');
+    if (first) first.focus();
+  }
+  async function useNewToken(inp) {
+    const tok = inp.value.trim();
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(tok)) { toast(tok ? 'That does not look like a GitHub token. Fine-grained tokens start with github_pat_.' : 'Paste the new token first.', true); inp.focus(); return false; }
+    const prev = { gh: A.gh, token };
+    if (!prev.gh) { connectDialog(); return false; }
+    busy('Checking the new token…');
+    try {
+      await connect(prev.gh.owner, prev.gh.repo, prev.gh.branch, tok);
+    } catch (e) {
+      A.gh = prev.gh; token = prev.token;
+      toast(e.message, true);
+      return false;
+    } finally { done(); }
+    inp.value = '';
+    rerender();
+    if (A.gh.write === false) { toast('This token cannot save either. Under Repository access pick ' + A.gh.repo + ', and set Contents to Read and write.', true); return false; }
+    toast('The new token can save. Publishing…');
+    return true;
   }
   function disconnect() { token = ''; A.gh = null; A.build = ''; }
 
@@ -287,6 +367,7 @@
   const logoPaths = (c) => Object.values(clean(c).markets).map((m) => m.logo).filter(Boolean);
   async function publish() {
     if (!A.gh || !token) { connectDialog(); return; }
+    if (A.gh.write === false) { writeHelp(); return; }
     const probs = problems();
     if (probs.length) {
       modal('<h3 id="mh">Fix these first</h3>' + probsHtml(probs, true) + '<div class="row end"><button class="btn" type="button" data-close>OK</button></div>', (box, close) => $$('a', box).forEach((a) => a.addEventListener('click', close)));
@@ -345,6 +426,7 @@
       if (lastSha && lastSha !== 'yes') watchBuild(lastSha);
     } catch (e) {
       done();
+      if (e.method && e.method !== 'GET' && ((e.status === 403 && !e.rate) || e.status === 404)) { A.gh.write = false; rerender(); writeHelp(); return; }
       if (e.status === 401) { disconnect(); rerender(); }
       if (e.status === 409) { try { await pull(); rerender(); } catch (x) { /* shown below */ } }
       toast(e.message || 'Publishing failed.', true);
@@ -722,6 +804,7 @@
       h += '<div class="panel"><div class="row between"><h3>Publish</h3>' + (A.gh ? '<span class="chip ok">Connected to ' + esc(A.gh.owner + '/' + A.gh.repo) + '</span>' : '<span class="chip info">Not connected to GitHub</span>') + '</div>' +
         (keys.length ? '<p>Changed: ' + keys.map((k) => '<a href="#' + SEC_OF[k] + '">' + GROUP_NAME[k] + '</a>').join(', ') + '.</p>' : '<p class="muted">Nothing to publish: the draft matches the live settings.</p>') +
         '<div class="row"><button class="btn ghost" type="button" data-act="preview">Preview on the website</button><button class="btn" type="button" data-act="publish">Publish to the website</button></div>' +
+        (A.gh && A.gh.write === false ? '<div class="note warn" style="margin-top:14px">' + cantSave + '</div>' : '') +
         (A.last ? lastHtml() : '') + '</div>';
       if (!A.gh) h += connectPanel();
       h += '<div class="panel"><h3>Backup</h3><p class="muted">Download the settings as a file to keep a copy, or load one into the draft.</p><div class="row"><button class="btn ghost sm" type="button" data-act="download">Download the settings file</button><button class="btn ghost sm" type="button" data-act="import">Load a settings file</button><input type="file" id="importFile" accept=".json,application/json" hidden></div></div>';
@@ -735,12 +818,15 @@
     }
   };
 
+  const cantSave = '<b>This token can read the repository but cannot save to it,</b> so publishing will fail. Fixing it takes a minute and keeps your changes.' +
+    '<div class="row" style="margin-top:10px"><button class="btn sm" type="button" data-act="token-fix">Fix it now</button></div>';
   function connectPanel() {
     if (A.gh) {
       const g = A.gh;
       return '<div class="panel" id="connect"><div class="row between"><h3>GitHub</h3><span class="chip ok">Connected</span></div>' +
         '<p>Publishing to <b>' + esc(g.owner + '/' + g.repo) + '</b>, branch <b>' + esc(g.branch) + '</b>' + (g.login ? ', as ' + esc(g.login) : '') + '. The token is forgotten when this tab is closed or reloaded.</p>' +
         (g.push === false ? '<div class="note warn">Your GitHub account cannot write to this repository, so publishing will fail.</div>' : '') +
+        (g.write === false ? '<div class="note warn">' + cantSave + '</div>' : g.write ? '<p class="small okline">The token can save to this repository.</p>' : '') +
         '<div class="row"><button class="btn ghost sm" type="button" data-act="reload">Load the settings from GitHub again</button><button class="link" type="button" data-act="disconnect">Disconnect</button></div></div>';
     }
     return '<div class="panel" id="connect"><h3>Connect to GitHub to publish</h3>' +
@@ -756,11 +842,10 @@
         '<div class="wide row"><button class="btn" type="submit">Connect</button></div>' +
       '</form>' +
       '<details class="howto"><summary>How to make a token</summary><ol>' +
-        '<li>On GitHub, open Settings → Developer settings → Personal access tokens → Fine-grained tokens and press Generate new token. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Open that page</a></li>' +
-        '<li>Name it, and set it to expire in 30 days or less.</li>' +
+        '<li><a href="' + esc(newTokenUrl(r.owner, r.repo)) + '" target="_blank" rel="noopener noreferrer">Open GitHub’s new-token page, filled in for this panel</a>. It sets a name, a 30-day expiry and the permissions: Contents: Read and write, and Pages: Read-only.</li>' +
         '<li>Under Repository access, choose Only select repositories and pick this website’s repository.</li>' +
-        '<li>Under Permissions, set Contents to Read and write. To see when the website has updated, also set Pages to Read-only.</li>' +
-        '<li>Generate the token, copy it and paste it above. Don’t share it or save it in a file.</li>' +
+        '<li>Press Generate token, copy it and paste it above. Don’t share it or save it in a file.</li>' +
+        '<li>If the page does not fill itself in: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token, then under Permissions add Contents with Read and write.</li>' +
       '</ol></details>';
   }
   // Publish before connecting: connect in a dialog, then carry on publishing
@@ -902,6 +987,7 @@
         return;
       }
       case 'disconnect': disconnect(); rerender(); toast('Disconnected. The token is forgotten.'); return;
+      case 'token-fix': writeHelp(); return;
       case 'discard':
         if (!(await ask('Discard unpublished changes?', 'The draft goes back to the live settings. This cannot be undone.', 'Discard changes', true))) return;
         A.draft = clone(A.pub); A.logos = {}; await saveLogos(); save(); rerender(); toast('Changes discarded.');
@@ -997,7 +1083,7 @@
       await connect(m[1], m[2], branch, tok);
       form.token.value = '';
       rerender();
-      toast('Connected. The draft now builds on the settings published on GitHub.');
+      if (A.gh.write !== false) toast('Connected. The draft now builds on the settings published on GitHub.');
       if (tok.startsWith('ghp_')) toast('This is a classic token, which can reach all your repositories. A fine-grained token for this repository alone is safer.', true);
       return true;
     } catch (e) {
@@ -1020,7 +1106,7 @@
     const view = $('#view');
     view.addEventListener('input', onEdit);
     view.addEventListener('change', onEdit);
-    view.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.dataset.form === 'connect') onConnect(e.target); });
+    view.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.dataset.form === 'connect') onConnect(e.target).then((c) => { if (c && A.gh && A.gh.write === false) writeHelp(); }); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('nav-open')) setNav(false); });
   }
   async function init() {

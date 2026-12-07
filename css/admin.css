@@ -41,6 +41,14 @@ body[data-mode=admin] { background: var(--plane); font-size: 15px; }
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 16px; margin-top: 10px; font-size: 13.5px; color: var(--slate); }
 .codes b { display: inline-block; min-width: 2.2em; color: var(--ink); font-variant-numeric: tabular-nums; }
 #connect .form { margin-top: 14px; }
+.okline { margin: 0 0 12px; color: #067647; font-weight: 500; }
+.okline::before { content: '✓ '; }
+.fixopt { margin-top: 14px; padding: 14px 18px 16px; border: 1px solid var(--brand-line); background: var(--brand-soft); border-radius: 10px; }
+.fixopt h4 { margin: 0 0 6px; font-size: 15px; text-wrap: pretty; }
+.fixopt .alist { color: var(--ink); gap: 10px; }
+.fixopt form { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.fixopt form input { flex: 1 1 220px; min-width: 0; }
+.modal .howto { margin-top: 14px; }
 
 /* marketplaces */
 .amk-intro { margin: 0 0 14px; max-width: 80ch; }
