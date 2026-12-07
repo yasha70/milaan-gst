@@ -134,9 +134,9 @@
       if (p.sample) h += '<div class="note" style="margin-bottom:16px">You are looking at the sample seller: made-up figures for a fictitious business. <a href="#upload">Upload your own reports</a> to see yours.</div>';
 
       // the one headline figure, then four tiles
-      const meta = [plural(orders, 'order'), plural(plats.length, 'marketplace'), plural(res.states.length, 'state')];
-      h += '<div class="dtop"><section class="herofig" aria-label="Net taxable value"><span class="lbl">Net taxable value · ' + esc(per) + '</span><span class="big">' + money(L.txval, 0) + '</span>' +
-        '<span class="sub" data-delta>After returns, as it goes into GSTR-1 and GSTR-3B.</span><div class="meta">' + meta.map((m) => '<span>' + m + '</span>').join('') + '</div></section>';
+      const meta = [[orders, 'Order', 'Orders'], [plats.length, 'Marketplace', 'Marketplaces'], [res.states.length, 'State', 'States']];
+      h += '<div class="dtop"><section class="herofig" aria-label="Net taxable value"><span class="lbl">Net taxable value for ' + esc(per) + '</span><span class="big">' + money(L.txval, 0) + '</span>' +
+        '<span class="sub" data-delta>After returns, as it goes into GSTR-1 and GSTR-3B.</span><div class="meta">' + meta.map(([n, one, many]) => '<span><b>' + int(n) + '</b> ' + (n === 1 ? one : many) + '</span>').join('') + '</div></section>';
       const tcsTile = tr
         ? { l: 'TCS credit', v: money(tr.credit.i + tr.credit.c + tr.credit.s, 0), n: tr.mismatched ? '<span class="delta down">' + plural(tr.mismatched, 'marketplace') + ' to explain</span>' : 'Matches all ' + plural(tr.rows.length, 'marketplace') }
         : { l: 'TCS in your reports', v: money(sumOf(plats, (x) => x.tcsT), 0), n: '<a href="#tcs">Check it against GSTR-8</a>' };

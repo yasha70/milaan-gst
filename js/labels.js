@@ -229,7 +229,7 @@
       h += '<div class="labels-layout block"><div>' +
         '<div class="row" style="justify-content:space-between;margin-bottom:10px"><div class="row" style="gap:8px"><label class="sr" for="lFile">File</label><select id="lFile">' + L.files.map((f, i) => '<option value="' + i + '"' + (i === L.fi ? ' selected' : '') + '>' + esc(f.name) + ' (' + f.pages + ')</option>').join('') + '</select></div>' +
         '<div class="pager" style="margin:0"><span id="lblPg"></span><button class="btn ghost sm" data-lpg="-1">Previous</button><button class="btn ghost sm" data-lpg="1">Next</button></div></div>' +
-        '<div class="crop-wrap" id="lblWrap"><canvas id="lblCanvas" aria-label="Preview of the label page"></canvas><div class="crop-box" id="lblInv" hidden style="border-style:dashed;border-color:#1a56db;background:rgba(26,86,219,.08);pointer-events:none"></div>' +
+        '<div class="crop-wrap" id="lblWrap"><canvas id="lblCanvas" aria-label="Preview of the label page"></canvas><div class="crop-box" id="lblInv" hidden style="border-style:dashed;border-color:#1b66d2;background:rgba(27,102,210,.08);pointer-events:none"></div>' +
         '<div class="crop-box" id="lblBox" tabindex="0" role="slider" aria-label="Crop box. Arrow keys move it, Shift with arrows resizes it." aria-valuetext="Crop box"><i class="nw" data-h="nw"></i><i class="ne" data-h="ne"></i><i class="sw" data-h="sw"></i><i class="se" data-h="se"></i></div></div>' +
         '<p class="more">Red box: the label. ' + (L.invoice ? 'Blue dashed box: the invoice, added as its own page.' : '') + '</p></div>';
       h += '<div class="panel"><h3>Settings</h3><div class="form" style="grid-template-columns:1fr;margin-top:10px">' +

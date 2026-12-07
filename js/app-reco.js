@@ -272,7 +272,7 @@
         { l: 'Payment without sale', v: int(s('payment-only').count) }
       ]) + '</div>';
       const all = r.rows.length;
-      h += '<div class="status-strip" aria-hidden="true">' + PAY_ORDER.map((k) => s(k).count ? '<i style="width:' + (s(k).count / all * 100) + '%;background:' + ({ paid: 'var(--ink)', returned: 'var(--rule)', unpaid: 'var(--bad)', 'high-deduction': '#e8761a', 'payment-only': 'var(--hi)' })[k] + '"></i>' : '').join('') + '</div>' +
+      h += '<div class="status-strip" aria-hidden="true">' + PAY_ORDER.map((k) => s(k).count ? '<i style="width:' + (s(k).count / all * 100) + '%;background:' + ({ paid: 'var(--up-fill)', returned: 'var(--axis)', unpaid: 'var(--bad-fill)', 'high-deduction': 'var(--bad)', 'payment-only': 'var(--warn-fill)' })[k] + '"></i>' : '').join('') + '</div>' +
         '<div class="legend">' + PAY_ORDER.map((k) => chip(k) + ' ' + int(s(k).count)).join('') + '</div>';
       const f = S.payF || '';
       h += '<div class="filters" style="margin-top:16px"><label class="sr" for="pF">Show</label><select id="pF"><option value="">Every order</option>' + PAY_ORDER.map((k) => '<option value="' + k + '"' + sel(f === k) + '>' + esc(UI.chip(k).replace(/<[^>]+>/g, '')) + '</option>').join('') + '</select></div>';

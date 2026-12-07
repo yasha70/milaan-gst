@@ -17,7 +17,8 @@ own browser and nothing is uploaded anywhere.
   each with hover and keyboard tooltips and a table view.
 - A "before you file" list (GSTR-1 checks, HSN, Table 14, TCS, ITC, payments), the GSTR-1 and
   GSTR-3B due dates, and quick actions. With no reports yet, it shows the three setup steps.
-- A dark sidebar with every tool (a drawer on phones) and a Plans page.
+- A white sidebar with every tool (a drawer on phones) and a Plans page. The interface is always
+  light, whatever the device's dark-mode setting.
 
 **Returns**
 - Reads Amazon (MTR B2C and B2B CSVs), Flipkart (Sales Report XLSX, Shopsy included) and Meesho
@@ -114,7 +115,7 @@ hash (a changed file is refused):
 | SheetJS `xlsx` | 0.18.5 | Apache-2.0 | reading XLSX/XLS/CSV/ZIP, writing Excel |
 | `pdfjs-dist` | 3.11.174 | Apache-2.0 | label previews |
 | `pdf-lib` | 1.17.1 | MIT | cropping labels, picklist PDF |
-| `@fontsource-variable/manrope` | 5.3.2 | OFL-1.1 | the Manrope font |
+| `@fontsource-variable/inter` | 5.2.8 | OFL-1.1 | the Inter font |
 
 To serve them from your own host instead, copy each file to the same path in a folder of your
 site (for example `lib/xlsx@0.18.5/dist/xlsx.full.min.js`) and set `LIB_BASE` at the top of
@@ -128,7 +129,7 @@ URLs at the top of `css/styles.css` and the preload link in `index.html`.
 | Brand name | `G.BRAND` in `js/core.js`, plus the text, `<title>` and logo SVGs in `index.html` (site header and sidebar) |
 | Prices and plan wording | `#pricing` section of `index.html` and the Plans view in `js/app-dash.js` |
 | Sidebar links and icons | `<aside class="side">` in `index.html` |
-| Colours and type | variables at the top of `css/styles.css` |
+| Colours and type | variables at the top of `css/styles.css` (the blue for buttons and the active menu item is `--brand`) |
 | Marketplace list on the home page | `#platforms` section of `index.html` |
 
 The "Seller Plus" and "CA and agencies" plans are shown as *coming soon*: accounts, sync across
@@ -166,7 +167,7 @@ The site shows no contact address; add one in the footer of `index.html` if you 
 index.html            landing site and app shell (sidebar, top bar)
 vercel.json           security headers for Vercel
 .nojekyll             tells GitHub Pages to serve the files as they are
-css/styles.css        all styles (light and dark)
+css/styles.css        all styles (one light theme)
 js/core.js            helpers, GSTIN checks, states, storage
 js/ingest.js          report reading, platform detection, column matching
 js/gstr1.js           GSTR-1 build, JSON and Excel output
