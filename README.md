@@ -87,6 +87,14 @@ scripts and fonts only from this site and `cdn.jsdelivr.net`, no framing, `nosni
 referrer policy, and no camera, microphone, location or payment access. If you serve the
 libraries yourself (see below), you can drop `https://cdn.jsdelivr.net` from that policy.
 
+### GitHub Pages
+
+In the repository on GitHub: Settings → Pages → Build and deployment → Source: Deploy from a
+branch → Branch: `main`, folder `/ (root)` → Save. The site appears at
+`https://<your-user>.github.io/<repository>/` a minute or two later, and every push to `main`
+publishes again. The empty `.nojekyll` file makes GitHub serve the files as they are. GitHub
+Pages cannot send the headers in `vercel.json`.
+
 ### Anywhere else
 
 Any static host works: Netlify, Cloudflare Pages, GitHub Pages, Firebase Hosting, S3 +
@@ -157,6 +165,7 @@ The site shows no contact address; add one in the footer of `index.html` if you 
 ```
 index.html            landing site and app shell (sidebar, top bar)
 vercel.json           security headers for Vercel
+.nojekyll             tells GitHub Pages to serve the files as they are
 css/styles.css        all styles (light and dark)
 js/core.js            helpers, GSTIN checks, states, storage
 js/ingest.js          report reading, platform detection, column matching
