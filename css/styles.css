@@ -488,6 +488,11 @@ body[data-view=upload] .apptop .top-up { display: none; }
 #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 70; display: grid; gap: 8px; width: min(520px, calc(100vw - 32px)); pointer-events: none; }
 #toast div { background: #111827; color: #fff; padding: 12px 16px; border-radius: 10px; font-weight: 500; font-size: 15px; box-shadow: 0 12px 28px -12px rgba(16, 24, 40, .5); }
 #toast div.bad { background: var(--bad); color: #fff; }
+@media (max-width: 600px) {
+  #toast { bottom: 12px; }
+  #toast div { padding: 10px 14px; font-size: 14px; }
+  #toast div:not(:last-child) { display: none; }
+}
 .busy { position: fixed; inset: 0; z-index: 65; display: grid; place-items: center; background: rgba(245, 246, 248, .7); }
 .busy div { display: flex; align-items: center; gap: 12px; background: #fff; color: var(--ink); border: 1px solid var(--line); padding: 14px 20px; border-radius: 12px; font-weight: 600; box-shadow: 0 16px 36px -14px rgba(16, 24, 40, .25); }
 .busy div::before { content: ''; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--brand-line); border-top-color: var(--brand); }

@@ -138,6 +138,10 @@ URLs at the top of `css/styles.css` and the preload link in `index.html`.
 
 Most day-to-day changes need no code: use the admin panel (next section).
 
+If you edit a CSS or JS file, raise the `?v=` number on its `<link>` or `<script>` tag in
+`index.html` and `admin.html`. GitHub Pages lets browsers keep files for 10 minutes, and the new
+number makes returning visitors load the new files together instead of mixing old and new.
+
 | What | Where |
 | --- | --- |
 | Notice bar, plans and prices, FAQ, contact link, due-date extensions | the admin panel (`admin.html`), saved in `config/site.json` |
@@ -197,10 +201,11 @@ would need a server, which this static site does not have.
 Amazon, Flipkart, Shopify and WooCommerce logos are drawn inline in `js/markets.js` from CC0
 icon sets: Amazon from CoreUI Brands, Flipkart from Simple Icons, and Shopify and WooCommerce from
 SVG Logos by Gil Barbara. The other marketplaces show a coloured letter badge. To add a logo, use
-Marketplaces → Add logo in the admin panel (PNG, JPG or WebP, square, up to 200 KB), or put the
-file in `assets/logos/` and point to it in `config/site.json`, for example
-`"markets": { "meesho": { "logo": "assets/logos/meesho.png" } }`. An added logo replaces a
-built-in one.
+Marketplaces → Add logo in the admin panel. Any PNG, JPG, WebP or SVG image works, even a large
+photo: the panel redraws it at up to 256 pixels and saves it as a small PNG. You can also put a
+square PNG, JPG or WebP file under 200 KB in `assets/logos/` and point to it in
+`config/site.json`, for example `"markets": { "meesho": { "logo": "assets/logos/meesho.png" } }`.
+An added logo replaces a built-in one.
 
 Marketplace names and logos are the trademarks of their owners. They are shown only to say which
 reports Milaan reads; the site says so under the marketplace list. Use a logo only as the

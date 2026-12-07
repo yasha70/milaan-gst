@@ -204,22 +204,26 @@
     return 'GitHub answered ' + st + (m ? ': ' + m : '.');
   }
   async function gh(method, path, body) {
-    let r;
+    // a request that gets no answer must not leave the panel waiting for ever
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), 45000) : 0;
+    let r, j = null;
     try {
-      r = await fetch(API + path, {
-        method, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
-        headers: Object.assign({ Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token }, body ? { 'Content-Type': 'application/json' } : {}),
-        body: body ? JSON.stringify(body) : undefined
-      });
-    } catch (e) {
-      throw Object.assign(new Error('Could not reach GitHub. Check the internet connection and try again.'), { status: 0 });
-    }
-    let j = null;
-    try { j = await r.json(); } catch (e) { /* no body */ }
+      try {
+        r = await fetch(API + path, {
+          method, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ac ? ac.signal : undefined,
+          headers: Object.assign({ Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token }, body ? { 'Content-Type': 'application/json' } : {}),
+          body: body ? JSON.stringify(body) : undefined
+        });
+      } catch (e) {
+        throw Object.assign(new Error(e && e.name === 'AbortError' ? 'GitHub did not answer in time. Check the internet connection and try again.' : 'Could not reach GitHub. Check the internet connection and try again.'), { status: 0 });
+      }
+      try { j = await r.json(); } catch (e) { /* no body */ }
+    } finally { clearTimeout(timer); }
     if (!r.ok) throw Object.assign(new Error(ghMsg(r.status, j)), { status: r.status });
     return j;
   }
-  const rp = (path) => '/repos/' + encodeURIComponent(A.gh.owner) + '/' + encodeURIComponent(A.gh.repo) + '/' + path;
+  const rp = (path) => '/repos/' + encodeURIComponent(A.gh.owner) + '/' + encodeURIComponent(A.gh.repo) + (path ? '/' + path : '');
   function b64enc(str) {
     const bytes = new TextEncoder().encode(str);
     let bin = '';
@@ -282,12 +286,7 @@
   /* ---------------- publishing ---------------- */
   const logoPaths = (c) => Object.values(clean(c).markets).map((m) => m.logo).filter(Boolean);
   async function publish() {
-    if (!A.gh || !token) {
-      toast('Connect to GitHub first. The form is on the Overview page.', true);
-      if (A.sec !== 'overview') location.hash = 'overview';
-      setTimeout(() => { const t = $('#connect [name=token]'); if (t) t.focus(); }, 60);
-      return;
-    }
+    if (!A.gh || !token) { connectDialog(); return; }
     const probs = problems();
     if (probs.length) {
       modal('<h3 id="mh">Fix these first</h3>' + probsHtml(probs, true) + '<div class="row end"><button class="btn" type="button" data-close>OK</button></div>', (box, close) => $$('a', box).forEach((a) => a.addEventListener('click', close)));
@@ -374,13 +373,16 @@
     }
     A.build = 'slow'; showBuild();
   }
-  async function preview() {
+  function preview() {
     G.store.set('cfgPreview', clean(A.draft));
     const pl = {};
     for (const id of Object.keys(A.logos)) pl[id] = A.logos[id].data;
-    await G.kv.set('cfgPreviewLogos', pl);
-    const w = root.open('index.html?preview=1', '_blank');
-    if (w) { try { w.opener = null; } catch (e) { /* ignore */ } } else toast('The browser blocked the new tab. Allow pop-ups for this site, or open index.html?preview=1 yourself.', true);
+    // open the tab within the tap itself: phones block a tab opened after waiting for storage
+    const w = root.open('', '_blank');
+    if (!w) { toast('The browser blocked the new tab. Allow pop-ups for this site, then press Preview again.', true); return; }
+    try { w.opener = null; } catch (e) { /* ignore */ }
+    const url = new URL('index.html?preview=1', location.href).href;
+    G.kv.set('cfgPreviewLogos', pl).then(() => { w.location.href = url; }, () => { w.location.href = url; });
   }
   function download() {
     const out = clean(A.draft);
@@ -435,26 +437,64 @@
     ids.forEach((x, n) => { A.draft.markets[x] = Object.assign({}, A.draft.markets[x], { order: n }); });
     save(); rerender('[data-act="mk-move"][data-id="' + id + '"][data-d="' + dir + '"]');
   }
+  const LOGO_IN_MAX = 15 * 1024 * 1024;
+  const LOGO_PX = 256;
+  const loadImage = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  // an SVG without a size of its own gets one from its viewBox, so it keeps its shape
+  async function svgBlob(file) {
+    const doc = new DOMParser().parseFromString(await file.text(), 'image/svg+xml');
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName.toLowerCase() !== 'svg' || doc.getElementsByTagName('parsererror').length) return null;
+    const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    const sw = svg.getAttribute('width') || '', sh = svg.getAttribute('height') || '';
+    let w = /%/.test(sw) ? 0 : parseFloat(sw), h = /%/.test(sh) ? 0 : parseFloat(sh);
+    if (!(w > 0 && h > 0)) { if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) { w = vb[2]; h = vb[3]; } else { w = LOGO_PX; h = LOGO_PX; } }
+    const k = (LOGO_PX * 2) / Math.max(w, h);
+    svg.setAttribute('width', String(Math.round(w * k)));
+    svg.setAttribute('height', String(Math.round(h * k)));
+    return new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
+  }
+  // any common image is redrawn at up to 256 pixels and saved as PNG (WebP if that is smaller),
+  // so a large photo or screenshot works and only a clean image file is ever published
   async function onLogo(file, id) {
     if (!file || !id) return;
-    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[file.type];
-    if (!ext) { toast('Choose a PNG, JPG or WebP image.', true); return; }
-    if (file.size > LOGO_MAX) { toast('That image is ' + Math.round(file.size / 1024) + ' KB. Keep logos under 200 KB.', true); return; }
-    const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-    const s = (from, to) => String.fromCharCode.apply(null, b.subarray(from, to));
-    const real = ext === 'png' ? b[0] === 0x89 && s(1, 4) === 'PNG' : ext === 'jpg' ? b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff : s(0, 4) === 'RIFF' && s(8, 12) === 'WEBP';
-    if (!real) { toast('That file is not a real ' + ext.toUpperCase() + ' image.', true); return; }
-    const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
-    if (!G.site.PREVIEW_IMG.test(data)) { toast('The browser could not read that image.', true); return; }
-    const dim = await new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res(null); im.src = data; });
-    if (!dim) { toast('The browser could not open that image.', true); return; }
-    const path = 'assets/logos/' + id + '.' + ext;
-    A.logos[id] = { path, data };
-    setPath(A.draft, 'markets.' + id + '.logo', path);
-    await saveLogos();
-    save(); rerender('[data-act="logo-pick"][data-id="' + id + '"]');
-    const r = dim[0] / dim[1];
-    toast(r < 0.8 || r > 1.25 ? 'Logo added. It is not square, so it is fitted inside the square badge.' : 'Logo added. It is uploaded when you publish.');
+    const name = file.name || '';
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(name);
+    if (!/^image\//.test(file.type) && !isSvg && !/\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(name)) { toast('Choose an image file, such as PNG, JPG, WebP or SVG.', true); return; }
+    if (file.size > LOGO_IN_MAX) { toast('That image is over 15 MB. Choose a smaller one.', true); return; }
+    busy('Preparing the logo…');
+    let url = '';
+    try {
+      const blob = isSvg ? await svgBlob(file) : file;
+      if (!blob) { toast('That SVG file could not be read.', true); return; }
+      url = URL.createObjectURL(blob);
+      const im = await loadImage(url);
+      if (!im || !(im.naturalWidth > 0) || !(im.naturalHeight > 0)) { toast('The browser could not open that image. Save it as PNG or JPG and try again.', true); return; }
+      const w = im.naturalWidth, h = im.naturalHeight;
+      const k = Math.min(1, LOGO_PX / Math.max(w, h));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k));
+      c.height = Math.max(1, Math.round(h * k));
+      const cx = c.getContext('2d');
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(im, 0, 0, c.width, c.height);
+      const fits = (d) => (d.length - d.indexOf(',') - 1) * 0.75 <= LOGO_MAX;
+      let data = c.toDataURL('image/png');
+      if (!fits(data)) { const wp = c.toDataURL('image/webp', 0.9); if (/^data:image\/webp/.test(wp) && wp.length < data.length) data = wp; }
+      if (!fits(data) || !G.site.PREVIEW_IMG.test(data)) { toast('That image could not be made small enough. Try a simpler logo.', true); return; }
+      const path = 'assets/logos/' + id + '.' + (/^data:image\/webp/.test(data) ? 'webp' : 'png');
+      A.logos[id] = { path, data };
+      setPath(A.draft, 'markets.' + id + '.logo', path);
+      await saveLogos();
+      save(); rerender('[data-act="logo-pick"][data-id="' + id + '"]');
+      const r = w / h;
+      toast(r < 0.8 || r > 1.25 ? 'Logo added. It is not square, so it is fitted inside the square badge.' : 'Logo added. It is uploaded when you publish.');
+    } catch (e) {
+      toast('Could not read that image.', true);
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+      done();
+    }
   }
   function addMarket(name) {
     name = String(name || '').trim().slice(0, 40);
@@ -579,7 +619,7 @@
       const ex = A.draft.extraMarkets || [];
       return head('Marketplaces', 'Choose which marketplaces show on the website and in Upload reports, their order, a short label, an extra note in their upload panel and a logo.',
           '<div class="row"><button class="btn ghost sm" type="button" data-act="mk-reset">Reset the order</button><button class="btn sm" type="button" data-act="mk-add">Add a marketplace</button></div>') +
-        '<div class="panel"><p class="muted small amk-intro">Amazon, Flipkart, Shopify and WooCommerce show their own logos. The others show a coloured letter badge until you add their logo: PNG, JPG or WebP, square, up to 200 KB. Marketplace names and logos belong to their owners and are shown only to say which reports Milaan reads.</p>' +
+        '<div class="panel"><p class="muted small amk-intro">Amazon, Flipkart, Shopify and WooCommerce show their own logos. The others show a coloured letter badge until you add their logo. Any PNG, JPG, WebP or SVG image works, even a large one: it is made into a small square badge. Square logos look best. Marketplace names and logos belong to their owners and are shown only to say which reports Milaan reads.</p>' +
           '<div class="amk amk-h" aria-hidden="true"><span>Order</span><span></span><span>Marketplace</span><span>Show</span><span>Label</span><span>Logo</span></div>' +
           '<ol class="amk-list">' + rows + '</ol></div>' +
         (ex.length ? '<div class="panel"><h3>Marketplaces you added</h3><p class="muted small">Each gets an upload card with the steps you write here. Their files are read with the column matcher, like any Excel or CSV.</p>' +
@@ -592,7 +632,7 @@
             field('Steps', area('extraMarkets.' + i + '.steps', x.steps, ' maxlength="300" rows="2" placeholder="Pick the month and download the report."'), '', 'wide') +
             '<div class="wide row between">' + chk('extraMarkets.' + i + '.eco', x.eco !== false, 'Collects TCS (an e-commerce operator)') + '<button class="link bad" type="button" data-act="mk-del" data-i="' + i + '">Remove this marketplace</button></div>' +
           '</div></fieldset>').join('') + '</div>' : '') +
-        '<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>';
+        '<input type="file" id="logoFile" accept="image/*,.svg" hidden>';
     },
     plans() {
       const P = A.draft.plans;
@@ -703,10 +743,13 @@
         (g.push === false ? '<div class="note warn">Your GitHub account cannot write to this repository, so publishing will fail.</div>' : '') +
         '<div class="row"><button class="btn ghost sm" type="button" data-act="reload">Load the settings from GitHub again</button><button class="link" type="button" data-act="disconnect">Disconnect</button></div></div>';
     }
-    const r = guessRepo();
     return '<div class="panel" id="connect"><h3>Connect to GitHub to publish</h3>' +
       '<p class="muted">You can edit and preview without connecting. Publishing saves config/site.json, and any new logos, in the repository that serves this website.</p>' +
-      '<form class="form" data-form="connect" autocomplete="off" novalidate>' +
+      connectForm() + '</div>';
+  }
+  function connectForm() {
+    const r = guessRepo();
+    return '<form class="form" data-form="connect" autocomplete="off" novalidate>' +
         field('Repository', '<input name="repo" placeholder="owner/repository" value="' + esc(r.owner && r.repo ? r.owner + '/' + r.repo : '') + '" spellcheck="false" autocapitalize="off" autocomplete="off">', 'Filled in from the website’s address where possible') +
         field('Branch', '<input name="branch" placeholder="The default branch" value="' + esc(r.branch || '') + '" spellcheck="false" autocapitalize="off" autocomplete="off">', 'Leave empty to use the branch GitHub Pages publishes, usually main') +
         field('Access token', '<input name="token" type="password" placeholder="github_pat_…" spellcheck="false" autocapitalize="off" autocomplete="off">', 'Kept in this tab’s memory only and sent only to GitHub', 'wide') +
@@ -718,7 +761,21 @@
         '<li>Under Repository access, choose Only select repositories and pick this website’s repository.</li>' +
         '<li>Under Permissions, set Contents to Read and write. To see when the website has updated, also set Pages to Read-only.</li>' +
         '<li>Generate the token, copy it and paste it above. Don’t share it or save it in a file.</li>' +
-      '</ol></details></div>';
+      '</ol></details>';
+  }
+  // Publish before connecting: connect in a dialog, then carry on publishing
+  function connectDialog() {
+    modal('<h3 id="mh">Connect to GitHub to publish</h3>' +
+      '<p class="muted">Publishing saves the settings, and any new logos, in the repository that serves this website. Connect once in this tab; the token is forgotten when the tab closes.</p>' +
+      connectForm() +
+      '<p class="small muted" style="margin-top:14px">No token? <a href="#publish" data-close>Publish without a token</a> by uploading the settings file on GitHub yourself.</p>',
+      (box, close) => {
+        const f = $('form', box);
+        f.addEventListener('submit', async (e) => { e.preventDefault(); if (await onConnect(f)) { close(); publish(); } });
+      });
+    const f = $('#modal form');
+    const next = f && (f.repo.value ? f.token : f.repo);
+    if (next) next.focus();
   }
   function lastHtml() {
     const l = A.last;
@@ -766,6 +823,7 @@
     if (f && !f.disabled) f.focus({ preventScroll: true });
   }
   function route() {
+    if (!A.ready) return;
     const h = decodeURIComponent((location.hash || '').slice(1));
     const first = !A.routed;
     A.routed = true;
@@ -800,6 +858,7 @@
     } else if (kind === 'due-states') { const s = $('[data-states="' + el.dataset.i + '"]'); if (s) s.textContent = statesText(getPath(A.draft, el.dataset.k)); }
   }
   function onEdit(e) {
+    if (!A.ready) return;
     const el = e.target;
     if (el.id === 'logoFile') { if (e.type === 'change') { const f = el.files[0]; el.value = ''; onLogo(f, logoFor).catch(() => toast('Could not read that image.', true)); } return; }
     if (el.id === 'importFile') { if (e.type === 'change') { const f = el.files[0]; el.value = ''; importFile(f); } return; }
@@ -828,6 +887,7 @@
 
   /* ---------------- actions ---------------- */
   async function act(name, b) {
+    if (!A.ready) { toast('Still loading the settings. Try again in a moment.'); return; }
     const i = b.dataset.i != null ? +b.dataset.i : -1;
     const d = +b.dataset.d || 0;
     const swap = (list, j) => { const k = j + d; if (k < 0 || k >= list.length) return false; [list[j], list[k]] = [list[k], list[j]]; return true; };
@@ -927,11 +987,11 @@
   async function onConnect(form) {
     const repo = form.repo.value.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
     const m = repo.match(/^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})$/);
-    if (!m) { toast('Write the repository as owner/repository.', true); form.repo.focus(); return; }
+    if (!m) { toast('Write the repository as owner/repository.', true); form.repo.focus(); return false; }
     const branch = form.branch.value.trim();
-    if (branch && (!/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || branch.includes('..'))) { toast('That branch name is not valid.', true); form.branch.focus(); return; }
+    if (branch && (!/^[A-Za-z0-9._/-]{1,100}$/.test(branch) || branch.includes('..'))) { toast('That branch name is not valid.', true); form.branch.focus(); return false; }
     const tok = form.token.value.trim();
-    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(tok)) { toast('That does not look like a GitHub token. Fine-grained tokens start with github_pat_.', true); form.token.focus(); return; }
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(tok)) { toast(tok ? 'That does not look like a GitHub token. Fine-grained tokens start with github_pat_.' : 'Paste the access token first.', true); form.token.focus(); return false; }
     busy('Connecting to GitHub…');
     try {
       await connect(m[1], m[2], branch, tok);
@@ -939,8 +999,10 @@
       rerender();
       toast('Connected. The draft now builds on the settings published on GitHub.');
       if (tok.startsWith('ghp_')) toast('This is a classic token, which can reach all your repositories. A fine-grained token for this repository alone is safer.', true);
+      return true;
     } catch (e) {
       toast(e.message, true);
+      return false;
     } finally { done(); }
   }
 
@@ -963,8 +1025,13 @@
   }
   async function init() {
     bindShell();
+    $('#view').innerHTML = '<p class="muted" role="status" style="padding:24px 0">Loading the settings…</p>';
+    const [pl, fresh] = await Promise.all([
+      G.kv.get('adm-logos').catch(() => null),
+      fetch(CFG_PATH, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => clean(j || {}), () => clean({})),
+      loadBuiltins()
+    ]);
     const st = G.store.get('adm-draft', null);
-    const pl = await G.kv.get('adm-logos').catch(() => null);
     A.logos = {};
     if (pl && typeof pl === 'object') {
       for (const id of Object.keys(pl)) {
@@ -972,11 +1039,6 @@
         if (/^[a-z0-9]{1,24}$/.test(id) && L && G.site.SAFE_LOGO.test(L.path || '') && G.site.PREVIEW_IMG.test(L.data || '')) A.logos[id] = { path: L.path, data: L.data, up: L.up || '' };
       }
     }
-    let fresh = clean({});
-    try {
-      const r = await fetch(CFG_PATH, { cache: 'no-store' });
-      if (r.ok) fresh = clean(await r.json());
-    } catch (e) { /* no settings published yet */ }
     if (st && st.cfg && typeof st.cfg === 'object') {
       A.draft = st.cfg;
       A.pub = st.base ? clean(st.base) : clone(fresh);
@@ -988,9 +1050,15 @@
     A.draft.markets = A.draft.markets || {};
     A.draft.extraMarkets = A.draft.extraMarkets || [];
     A.draft.dueDates = A.draft.dueDates || [];
-    await loadBuiltins();
     save();
+    A.ready = true;
     route();
   }
-  init();
+  init().catch((e) => {
+    console.error(e);
+    const v = $('#view');
+    if (v) v.innerHTML = '<div class="note bad" style="margin-top:24px"><b>The admin panel could not start.</b> ' + esc(e && e.message ? e.message : String(e)) + '. Reload the page to try again.</div>';
+    const st = $('#state');
+    if (st) { st.className = 'chip bad'; st.textContent = 'Not loaded'; }
+  });
 })(window);

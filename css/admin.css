@@ -120,5 +120,6 @@ fieldset.acard + fieldset.acard { margin-top: 14px; }
   .pm select { flex: 1; min-width: 0; }
 }
 @media (max-width: 480px) {
-  .adm .apptop [data-act=preview] { display: none; }
+  .adm .apptop .top-pv { padding: 6px 9px; }
+  .adm .apptop .top-pv .lbl { display: none; }
 }

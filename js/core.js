@@ -264,15 +264,24 @@
   };
   // tiny IndexedDB key-value store with memory fallback
   const memKV = new Map();
+  let dbWait = null;
+  // one connection for the page; a browser that never answers (blocked or private storage)
+  // falls back to memory after a few seconds instead of leaving the page waiting
   function idb() {
-    return new Promise((res) => {
+    if (dbWait) return dbWait;
+    dbWait = new Promise((res) => {
+      let settled = false;
+      const fin = (db) => { if (!settled) { settled = true; res(db); } };
+      setTimeout(() => fin(null), 4000);
       try {
         const rq = root.indexedDB.open('milaan', 1);
         rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
-        rq.onsuccess = () => res(rq.result);
-        rq.onerror = () => res(null);
-      } catch (e) { res(null); }
+        rq.onsuccess = () => { const db = rq.result; db.onversionchange = () => { db.close(); dbWait = null; }; fin(db); };
+        rq.onerror = () => fin(null);
+        rq.onblocked = () => fin(null);
+      } catch (e) { fin(null); }
     });
+    return dbWait;
   }
   const kv = {
     async get(k) {
