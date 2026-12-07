@@ -231,7 +231,10 @@ marketplace's own brand guidelines allow.
 | Interest | 18% a year on tax paid in cash after the due date (Rule 88B) | `js/reco.js` |
 | Late fee | ₹50/day (₹20 for nil returns), capped ₹2,000 / ₹5,000 / ₹10,000 by turnover, ₹500 for nil | `js/reco.js` |
 | Due dates | GSTR-1 11th; GSTR-3B 20th; QRMP: GSTR-1 13th, GSTR-3B 22nd/24th by state | `js/reco.js`, `js/tools.js` |
-| TDS 194-O | 0.1% | `js/tools.js` |
+| GST rates from 22 Sep 2025 | 12% and 28% removed for most goods (5%, 18% or 40% instead); clothing and footwear 5% up to ₹2,500 a piece, 18% above. Sales at old rates after that date are flagged | `js/gstr1.js`, `js/tools.js` |
+| Table 13 and HSN B2B tab | Table 13 (documents issued) required from the May 2025 period; the B2B HSN tab cannot be empty when B2B invoices are reported | `js/gstr1.js`, `js/tools.js` |
+| GSTR-9 | optional up to ₹2 crore turnover | `js/tools.js` |
+| Income-tax TDS by operators | 0.1% (5% without PAN or Aadhaar), section 194-O; section 393(1) of the Income-tax Act, 2025 from 1 Apr 2026. Claimed in the income-tax return, not in GST | `js/tools.js` |
 
 ## Files
 
